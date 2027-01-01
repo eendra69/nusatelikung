@@ -7,10 +7,12 @@ export const INDONESIA_TOKENS: readonly Token[] = [3,3,2,1];
 export const BASE_RULES = { indonesiaTokens: [3,3,2,1] as readonly Token[], nationalistRounds: [1,2,3,4,5,6] as readonly number[] };
 export const BALANCE_RULES = {
   indonesiaTokens: {
-    'bebas-aktif': [3,3,2,1], nasionalis: [3,3,2,1], pragmatis: [3,3,2,2], populis: [3,3,2,1], 'koalisi-rapuh': [3,3,3,2],
+    'bebas-aktif': [3,3,2,1], nasionalis: [3,3,2,1], pragmatis: [3,3,2,2], populis: [3,3,2,1], 'koalisi-rapuh': [3,3,3,2,2],
   } as Record<President, readonly Token[]>,
   nationalistRounds: [3,6] as readonly number[],
 };
+/** Batas proporsional terhadap peta 18 wilayah (versi 12 wilayah memakai 4). */
+export const INDONESIA_WIN_THRESHOLD = 5;
 export const TOKENS: readonly Token[] = [3,2,1,0];
 const OWNERS: Owner[] = [...FACTIONS,'indonesia'];
 const clone = <T>(x:T):T => JSON.parse(JSON.stringify(x)) as T;
@@ -90,7 +92,7 @@ export function strongestPlayer(state:GameState):Faction|null {
   return scores[0].total===scores[1].total&&scores[0].territories===scores[1].territories?null:scores[0].faction;
 }
 export function finalWinners(state:GameState):Owner[] {
-  if(indonesiaCount(state)>=4)return ['indonesia'];
+  if(indonesiaCount(state)>=INDONESIA_WIN_THRESHOLD)return ['indonesia'];
   const ranked=scoreGame(state).sort((a,b)=>b.total-a.total||b.territories-a.territories||b.bluffPoints-a.bluffPoints),best=ranked[0];
   return ranked.filter(s=>s.total===best.total&&s.territories===best.territories&&s.bluffPoints===best.bluffPoints).map(s=>s.faction);
 }
