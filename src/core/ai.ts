@@ -1,7 +1,7 @@
 import { FACTIONS } from './types';
-import type { Faction, GameState, Observation, Order, Owner, Pact, Token } from './types';
+import type { Faction, GameState, Observation, Order, Owner, Pact, Proposal, Token } from './types';
 import { FACTION_META, TERRITORIES } from './data';
-import { completePlan, defenseBonus, indonesiaCount, legalTerritories, swapRussia, TOKENS } from './engine';
+import { completePlan, defenseBonus, indonesiaCount, INDONESIA_WIN_THRESHOLD, legalTerritories, swapRussia, TOKENS } from './engine';
 import { derivedSeed, RNG } from './rng';
 
 /** A deep public snapshot. There are no hidden plans/choices in GameState. */
@@ -11,7 +11,7 @@ export function choosePlan(observation:Observation,seed=derivedSeed(observation.
   const {state,faction}=observation,rng=new RNG(seed),allowed=legalTerritories(state,faction),chosen:Order[]=[];
   const own=state.lands.filter(l=>l.owner===faction).length;
   const reach=Object.fromEntries(FACTIONS.map(f=>[f,legalTerritories(state,f)])) as Record<Faction,number[]>;
-  const idThreat=indonesiaCount(state)>=4;
+  const idThreat=indonesiaCount(state)>=INDONESIA_WIN_THRESHOLD;
   const negotiations=(state.negotiations??[]).filter(n=>n.round===state.round);
   // A separate stream leaves existing no-negotiation replays unchanged. Promises
   // are soft incentives, so AI can lie without turning promises into a rule ban.
@@ -107,4 +107,28 @@ export function aiReply(observation:Observation,from:Faction,kind:string,territo
   if(kind==='ancam')return {accepted,text:`${FACTION_META[faction].name}: ${accepted?`Ancaman terhadap ${place} kami dengar.`:`Silakan coba merebut ${place}.`}`};
   if(kind==='ajak')return {accepted,text:`${FACTION_META[faction].name}: ${accepted?`Baik, ${place} masuk pertimbangan kami. Janji tidak mengikat.`:'Kami punya rencana sendiri.'}`};
   return {accepted,text:`${FACTION_META[faction].name}: ${accepted?`Kami juga berjanji tidak menyerang ${place}.`:'Kata-kata saja belum cukup.'}`};
+}
+
+/**
+ * One unsolicited approach from an AI to another player, built from public state only.
+ * janji: "territory" belongs to the AI, "offered" to the receiver (mutual non-aggression).
+ */
+export function aiProposal(observation:Observation,to:Faction,pactAvailable:boolean,seed=derivedSeed(observation.state.seed,observation.state.round,FACTIONS.indexOf(observation.faction)*17+FACTIONS.indexOf(to)+301)):Proposal|null {
+  const {faction:from,state}=observation;
+  if(from===to)return null;
+  const rng=new RNG(seed),trust=state.players.find(p=>p.id===from)!.trust[to];
+  const mine=new Set(legalTerritories(state,from)),theirs=new Set(legalTerritories(state,to));
+  const exposed=state.lands.filter(l=>l.owner===from&&theirs.has(l.id)).map(l=>l.id);
+  const targets=state.lands.filter(l=>l.owner===to&&mine.has(l.id)).map(l=>l.id);
+  const shared=state.lands.filter(l=>l.owner==='indonesia'&&mine.has(l.id)&&theirs.has(l.id)).map(l=>l.id);
+  const options:{weight:number;make:()=>Proposal}[]=[];
+  if(pactAvailable&&trust>-2)options.push({weight:3+trust*0.5,make:()=>({from,to,kind:'pakta',territory:0})});
+  if(exposed.length&&targets.length&&trust>-3)options.push({weight:2.5,make:()=>({from,to,kind:'janji',territory:rng.pick(exposed),offered:rng.pick(targets)})});
+  if(shared.length)options.push({weight:2.5,make:()=>({from,to,kind:'ajak',territory:rng.pick(shared)})});
+  if(exposed.length)options.push({weight:trust<0?3:1.2,make:()=>({from,to,kind:'ancam',territory:rng.pick(exposed)})});
+  const total=options.reduce((sum,o)=>sum+o.weight,0);
+  if(!options.length)return null;
+  let roll=rng.next()*total;
+  for(const option of options){roll-=option.weight;if(roll<0)return option.make();}
+  return options[options.length-1].make();
 }

@@ -4,7 +4,7 @@
 
 [Referensi visual terbaru](assets/concepts/README.md) · [Laporan pengujian](artifacts/nusantara-18/final-evidence.md)
 
-Prototipe Tahap 2 dengan seluruh Nusantara: **18 wilayah, 3 sektor, Sulawesi sebagai pusat perebutan**, empat faksi fiktif, enam ronde, dan 1–4 manusia pada satu perangkat. AI mengisi kursi lain.
+Seluruh Nusantara dalam satu papan: **18 wilayah, 3 sektor, Sulawesi sebagai pusat perebutan**, empat faksi fiktif, enam ronde, dan 1–4 manusia pada satu perangkat. AI mengisi kursi lain.
 
 ## Menjalankan
 
@@ -23,6 +23,29 @@ npm run preview -- --open
 ```
 
 Buka http://127.0.0.1:4188. Server produksi selama pengerjaan sudah dijalankan pada alamat ini. `Mainkan.cmd` dapat dipakai untuk menjalankan server development dari folder proyek. `dist/` adalah situs statis dengan URL aset relatif; HTML dijalankan melalui server, bukan file://.
+
+## Aksi dan negosiasi (revisi terbaru)
+
+- **Pertempuran mainan 3D.** Token datang tertutup, bergetar, lalu terbuka menjadi kapal induk (3), jet (2), kapal patroli (1), atau balon Gertak (0). Hasil baru tampil saat benturan. Wilayah tersengit dibuka terakhir. Dengan timer menyala, bukaan berjalan sendiri.
+- **AI mendatangi pemain.** Paling banyak dua tawaran per giliran (Pakta, janji damai, serbu bersama, ancaman), dijawab sekali ketuk. Wajah menunjukkan rasa percaya mereka kepada Anda. Setiap AI hanya melayani tiga pesan per ronde, jadi tawaran tidak bisa diulang sampai diterima.
+- **Momen besar.** Cap DITELIKUNG!, suasana malam pada ronde 6, kenaikan skor, dan gelar di akhir permainan.
+- **Peta lebih terbaca.** Wilayah Indonesia berwarna alami, wilayah faksi memakai warna faksi. Panel wilayah menampilkan bonus bertahan dan siapa yang bisa menjangkaunya.
+- **Peta relief.** Garis pantai asli dari Natural Earth 1:10m (domain publik, lewat paket `world-atlas`), dipanggang menjadi tekstur di `src/assets/map/` oleh `npm run bake:map`. Batas 18 wilayah adalah batas permainan yang disederhanakan, bukan batas administratif resmi.
+- **Tampilan meja atlas.** Seluruh layar memakai satu bahasa: bingkai kayu, kertas, dan kuningan. Satu bilah atas memuat fase, ronde, jumlah wilayah Indonesia, dan timer. Tombol utama selalu menempel di bawah panel. Token dipilih dari gambar miniaturnya sendiri, Kabar Istana tampil sebagai surat, duel memakai piringan jarum, dan sikap Pakta dibuka sebagai kartu yang berbalik. Warna dan ukuran diatur di awal `src/styles.css`.
+- **Gambar antarmuka.** `logo-`, `latar-menu`, `bingkai-kabar-istana`, `pakta-punggung`, `ikon-pakta`, `serah-perangkat`, `piringan-duel`, `tekstur-kayu`, `tekstur-kertas`, dan `hasil-*` juga dikenali dari namanya di `src/assets/ui/`.
+- **Gambar 2D.** Gambar di `src/assets/ui/` dikenali dari namanya: `lambang-<faksi>.webp` tampil di papan skor, kartu pertempuran, dan bendera; `punggung-<faksi>.webp` tampil di cakram token; `kemampuan-<faksi>.webp` tampil di kotak kemampuan dan panduan; `ikon-logistik`, `ikon-dana`, `ikon-intel`, dan `ikon-pelabuhan` tampil di label peta dan detail wilayah. `presiden-<nama>.webp` tampil di Kabar Istana; `kartu-janji`, `kartu-ancaman`, `kartu-ajakan`, dan `kartu-pakta` tampil di negosiasi; `pakta-setia` dan `pakta-khianat` tampil di pilihan Pakta dan pengumuman hasilnya. Nama faksi: `koalisi-utara`, `perlawanan`, `konsorsium`, `koalisi-selatan`, `indonesia`. Gambar yang belum ada diganti simbol. Untuk memasang gambar berlatar magenta atau hijau polos, atau gambar penuh seperti kartu dan potret: `npm run prep:image -- "sumber.png" lambang-indonesia`.
+- **Asal model 3D.** `kapal-induk` dan `jet` dibuat dengan Tripo; `kapal-patroli`, `balon-gertak`, dan `balon-kempis` dipasang dari berkas GLB Blender. `cakram-token`, `bendera`, `benteng`, `dermaga`, `mercusuar`, dan `pohon` dibuat oleh `tools/blender/build.py` (gaya RanpuR: Cincin Api 2112, tanpa menyalin berkasnya). Buat ulang dengan `npm run build:models` atau satu saja, misalnya `npm run build:models -- benteng`. Perlu Blender 5; atur letaknya lewat variabel `BLENDER`.
+- **Mengganti miniatur dengan GLB.** Taruh berkas di `src/assets/models/` dengan nama persis: `kapal-induk`, `jet`, `kapal-patroli`, `balon-gertak`, `cakram-token`, `bendera`, `benteng`, `dermaga`, `balon-kempis`, `mercusuar`, atau `pohon` (`.glb`). Yang belum ada atau tidak lolos pemeriksaan memakai miniatur bawaan dari `src/fx.ts`. Periksa dengan `npm run check:models`. Warna faksi diterapkan pada material bernama `faction`; bendera memerlukan bagian bernama `cloth` dan `base`. Ukuran dan syarat lengkap ada di `src/model-spec.ts`. Model satu bagian bertekstur (misalnya dari Tripo) disiapkan dulu dengan `npm run prep:model -- "sumber.glb" kapal-induk [putaran]`, yang memutar, mengecilkan, dan membuatnya bisa diwarnai. Kompresi Draco, Meshopt, dan KTX2 tidak didukung.
+- **Suara** dibuat di browser (tanpa berkas audio), dengan tombol bisu. Opsi "Kurangi gerakan" melewati animasi.
+
+**Dua aturan berubah** karena peta membesar dari 12 ke 18 wilayah tanpa menyesuaikan batas:
+
+| Aturan | Sebelumnya | Sekarang |
+|---|---|---|
+| Indonesia menang jika memegang | 4 wilayah atau lebih | **5 wilayah atau lebih** |
+| Token Indonesia, Koalisi Rapuh | 3,3,3,2 | **3,3,3,2,2** |
+
+Nilainya ada di `INDONESIA_WIN_THRESHOLD` dan `BALANCE_RULES` pada `src/core/engine.ts`.
 
 ## Perubahan peta
 
@@ -51,18 +74,18 @@ Bonus Koalisi Selatan **tidak dipindahkan ke enam pelabuhan**, karena klarifikas
 
 ## Bermain
 
-1. Pilih jumlah manusia, kursi pertama, seed, dan presiden fiktif. Kursi manusia berikutnya mengikuti urutan faksi tersisa. Timer dapat dimatikan; duel otomatis tersedia.
+1. Pilih kursi dan jumlah manusia. Presiden fiktif dan seed ada di bagian "Presiden dan seed". Kursi manusia berikutnya mengikuti urutan faksi tersisa. Timer dapat dimatikan; duel otomatis tersedia.
 2. Kabar Istana → negosiasi → token → tukar Konsorsium → buka → skor. Janji tidak mengikat; AI dapat berbohong dan mengingat pengkhianatan.
 3. Pilih token 3/2/1/Gertak 0 lalu wilayah yang menyala, atau seret. Pada HP mendatar, tiap tombol nomor 44 px memakai garis penunjuk ke pulau. Nama lengkap tersedia pada panel detail kanan. Panel dapat digulir.
 4. Tentukan Setia/Khianat secara rahasia jika Pakta terbentuk. Setiap pergantian kursi manusia melewati layar serah perangkat. Angka token dan sikap kursi lain tidak ditampilkan.
 5. Hasil dihitung serentak dari papan awal ronde. Duel memakai A/L atau dua tombol di layar; tekan dekat tengah. Bantuan dan perpindahan tab menjeda permainan.
-6. Setelah ronde 6, jika Indonesia memiliki minimal 4 wilayah, semua pemain kalah. Jika tidak, hitung wilayah, mayoritas sektor, Gertak, Pakta dan Malam Terakhir. Main lagi kembali ke pengaturan; state akhir dapat diunduh sebagai JSON.
+6. Setelah ronde 6, jika Indonesia memiliki minimal 5 wilayah, semua pemain kalah. Jika tidak, hitung wilayah, mayoritas sektor, Gertak, Pakta dan Malam Terakhir. Main lagi kembali ke pengaturan; state akhir dapat diunduh sebagai JSON.
 
 Tombol`?` membuka panduan; `∞/◷` mengatur timer. State skenario ini version 2, scenario nusantara-18,18 kepemilikan. Tidak ada fitur memuat sesi tersimpan. Semua aset dibuat lewat kode tanpa API pembuat aset.
 
-## Aturan yang tidak berubah
+## Preset presiden
 
-Seluruh aturan token dan preset presiden dari prototipe sebelumnya tetap: Nasionalis mengambil wilayah pada ronde 3/6; token Indonesia Pragmatis 3,3,2,2; Koalisi Rapuh 3,3,3,2; presiden lain 3,3,2,1. Ambang kemenangan Indonesia 4 dan enam ronde juga tetap. Jumlah sektor berubah mengikuti peta menjadi tiga, sehingga maksimum poin mayoritas sektor menjadi 6.
+Selain dua perubahan di atas, aturan token dari prototipe sebelumnya tetap: Nasionalis mengambil wilayah pada ronde 3/6; token Indonesia Pragmatis 3,3,2,2; Koalisi Rapuh 3,3,3,2,2; presiden lain 3,3,2,1. Permainan tetap enam ronde. Jumlah sektor berubah mengikuti peta menjadi tiga, sehingga maksimum poin mayoritas sektor menjadi 6.
 
 ## Pengujian dan keseimbangan
 
@@ -73,12 +96,14 @@ npm run simulate -- --games=1000
 npm run test:browser
 ```
 
-`--games=1000` menjalankan 1.000 permainan untuk masing-masing lima presiden. Hasil skenario baru tersimpan di artifacts/nusantara-18/ sehingga hasil peta 12 tetap tersimpan sebagai sejarah.
+`--games=1000` menjalankan 1.000 permainan untuk masing-masing lima presiden. Hasil terbaru tersimpan di artifacts/aksi-dan-negosiasi/ sehingga hasil peta 12 tetap tersimpan sebagai sejarah.
 
-**73 tes aturan lulus.** Simulasi 5.000 permainan menghasilkan kemenangan Indonesia **58,1%**, dibanding 32,22% pada batch peta 12 dengan seed sama. Pembagian kemenangan pemain: Koalisi Utara 17,14%; Perlawanan 16,99%; Konsorsium 37,80%; Koalisi Selatan 28,07%. Target keseimbangan lama belum tercapai. Indonesia kini memulai dengan 14, bukan 8 wilayah, sementara jumlah ronde/token dan ambang akhir tidak berubah. Tidak ada penyetelan diam-diam.
+**91 tes aturan, peta, dan model serta 25 tes browser lulus.** Simulasi 5.000 permainan antar-AI menghasilkan kemenangan Indonesia **33,6%** (sebelumnya 58,1%), dengan 25,9–43,8% untuk tiap presiden. Pembagian kemenangan pemain: Koalisi Utara 18,1%; Perlawanan 18,8%; Konsorsium 35,1%; Koalisi Selatan 27,9%.
 
-Lihat [laporan keseimbangan aktif](artifacts/nusantara-18/balance-report.md), [bukti pengujian browser](artifacts/nusantara-18/final-evidence.md), dan [keputusan revisi](artifacts/nusantara-18/design-update.md). Artefak peta 12 berada di artifacts/history-12/ serta laporan simulasi lama pada akar artifacts/; angka tersebut bukan hasil peta aktif.
+Konsorsium masih di atas target 32%. Keunggulannya tetap ada ketika kemampuan tukarnya dimatikan, jadi penyebab yang paling mungkin adalah posisi awalnya di sudut barat. Posisi itu sengaja belum diubah. Simulasi tidak memuat pesan negosiasi dan tidak mengukur keseruan.
 
-## Batas pekerjaan
+Laporan revisi peta sebelumnya: [laporan keseimbangan](artifacts/nusantara-18/balance-report.md), [bukti pengujian browser](artifacts/nusantara-18/final-evidence.md), dan [keputusan revisi](artifacts/nusantara-18/design-update.md). Artefak peta 12 berada di artifacts/history-12/ serta laporan simulasi lama pada akar artifacts/; angka tersebut bukan hasil peta aktif.
 
-Tetap **Tahap 2**. Efek pertempuran, transformasi token, audio, kamera aksi, potret, diorama akhir, dan tutorial interaktif belum dikerjakan. Durasi bermain manusia dan 60 fps pada HP fisik belum diukur. Prototipe siap dicoba untuk menilai peta dan keseruan sebelum penyeimbangan atau efek lanjutan.
+## Belum dikerjakan
+
+Tutorial interaktif, musik latar, dan mode online. Durasi dengan pemain manusia dan kelancaran pada HP fisik belum diukur.

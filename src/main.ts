@@ -1,9 +1,16 @@
 import './styles.css';
-import { Board, COLORS, ICONS } from './board';
-import { FACTIONS, type Faction, type Pact, type Plans, type President, type Token, type Battle, type Owner } from './core/types';
-import { createGame, legalTerritories, completePlan, resolveRound, scoreGame, indonesiaCount, generateIndonesiaOrders, BALANCE_RULES } from './core/engine';
+import { Board, COLORS, ICONS, type Piece } from './board';
+import { abilityIcon, artUrl, emblem, mapIcon, picture } from './art';
+
+const portrait=(name:string)=>picture(`presiden-${name.toLowerCase().replaceAll(' ','-')}`,'president-portrait');
+/** Faction colours dark enough to read as ink on paper. The board keeps the brighter COLORS. */
+const INK:Record<Owner,string>={as:'#1c628f',china:'#995008',rusia:'#6547a0',aus:'#14705a',indonesia:'#ac2f2a'};
+import { Sfx } from './audio';
+import { awards, betrayals, quip } from './drama';
+import { FACTIONS, type Faction, type Pact, type Plans, type President, type Token, type Battle, type Owner, type GameState, type Proposal } from './core/types';
+import { createGame, legalTerritories, completePlan, resolveRound, scoreGame, indonesiaCount, generateIndonesiaOrders, defenseBonus, BALANCE_RULES, INDONESIA_WIN_THRESHOLD } from './core/engine';
 import { TERRITORIES, FACTION_META, PRESIDENT_META, PRESIDENTS } from './core/data';
-import { choosePlan, observe, choosePacts, aiReply, chooseRussiaSwap } from './core/ai';
+import { choosePlan, observe, choosePacts, aiReply, aiProposal, chooseRussiaSwap } from './core/ai';
 import { SEA_ROUTES } from './core/map';
 
 type Phase = 'menu' | 'news' | 'nego' | 'place' | 'russia' | 'duel' | 'reveal' | 'score' | 'finished';
@@ -15,7 +22,20 @@ const escape=(s:string)=>s.replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&
 const territoryName=(id:number)=>TERRITORIES.find(t=>t.id===id)!.name;
 const randomAt=(seed:number,...keys:number[])=>{let n=seed>>>0;for(const k of keys){n=Math.imul(n^k^0x9e3779b9,0x85ebca6b)>>>0;n^=n>>>13;}return(n>>>0)/4294967296;};
 
+type Deal = 'pakta'|'janji'|'ajak'|'ancam';
+const CARD:Record<Deal,string>={pakta:'kartu-pakta',janji:'kartu-janji',ajak:'kartu-ajakan',ancam:'kartu-ancaman'};
+const DEALS:{kind:Deal;icon:string;label:string;hint:string}[]=[
+  {kind:'pakta',icon:'🤝',label:'Pakta',hint:'Sama-sama Setia +1. Khianat sendirian +2. Sama-sama Khianat −1.'},
+  {kind:'janji',icon:'🕊️',label:'Janji damai',hint:'Anda berjanji tidak menyerang wilayah ini. Mereka bisa membalas.'},
+  {kind:'ajak',icon:'⚔️',label:'Ajak serang',hint:'Ajak mereka menyerang Indonesia di wilayah ini.'},
+  {kind:'ancam',icon:'😠',label:'Ancam',hint:'Mereka cenderung memperkuat wilayah ini, jadi wilayah lain melemah.'},
+];
+const PATIENCE=3;
+
 class GeoGame {
+  sfx=new Sfx(); stage:0|1|2=0; proposals:Proposal[]=[]; sent:Record<Faction,number>={as:0,china:0,rusia:0,aus:0};
+  deal:{target:Faction;kind:Deal;land:number}={target:'china',kind:'pakta',land:0}; before:Record<Faction,number>={as:0,china:0,rusia:0,aus:0};
+  private renderedPhase=''; private announceTimer=0;
   state=createGame(2030);
   phase:Phase='menu';
   humans:Faction[]=['as']; active:Faction='as'; turnIndex=0;
@@ -27,21 +47,29 @@ class GeoGame {
   clock=0; deadline=0; paused=false; secondsFrame=0;
   result:ReturnType<typeof resolveRound>|null=null;
   revealGroups:Battle[][]=[]; revealIndex=0;
-  swaps:number[]=[]; swapUsed=false;
+  swaps:number[]=[]; swapUsed=false; postcard=true;
   duels:Duel[]=[]; duelIndex=0; duelWinners=new Map<number,Faction>();
   duelStart=0; duelHits:[number|null,number|null]=[null,null]; duelPosition=0; duelPauseElapsed=0;
   lastSeed=2030; board:Board;
   root=document.querySelector<HTMLElement>('#app')!;
   constructor(){
-    this.root.innerHTML=`<header class="topbar"><div class="brand"><span class="brand-mark">NT</span><span>GEO-POLITIK INDONESIA 2030<b>NUSA TELIKUNG</b></span><small>PROTOTIPE · TAHAP 2</small></div><div id="top-status"></div><button class="icon-button" id="rules-button" title="Aturan dan bantuan">?</button></header>
-    <nav id="phase-strip" aria-label="Fase permainan"></nav><div class="game-layout"><section id="board-area" aria-label="Peta wilayah Indonesia"><div class="map-caption">KEPULAUAN INDONESIA <span>18 WILAYAH / 3 SEKTOR · SULAWESI PUSAT PEREBUTAN</span></div><div class="compass">U<br>↑</div><div class="map-key"><span style="--key:${COLORS.indonesia}"></span> Indonesia harus di bawah 4 wilayah di akhir ronde 6</div></section><aside id="control-panel" aria-live="polite"></aside></div><footer id="scoreboard"></footer><div id="modal-host"></div><div id="toast" role="status"></div>`;
+    for(const [key,name] of [['kayu','tekstur-kayu'],['kertas','tekstur-kertas'],['menu','latar-menu'],['serah','serah-perangkat'],['bingkai','bingkai-kabar-istana']])document.documentElement.style.setProperty(`--art-${key}`,artUrl(name)?`url("${artUrl(name)}")`:'none');
+    this.root.innerHTML=`<header class="topbar"><div class="brand">${picture('logo-nusa-telikung','brand-logo','<b>NUSA TELIKUNG</b>')}</div><nav id="phase-strip" aria-label="Fase permainan"></nav><div id="top-status"></div><div id="timer-slot"></div><button class="icon-button" id="mute-button" title="Suara"></button><button class="icon-button" id="rules-button" title="Aturan dan bantuan">?</button></header>
+    <div class="game-layout"><section id="board-area" aria-label="Peta wilayah Indonesia"><div id="land-slot"></div><div id="stage-card"></div><div id="battle-banner" aria-live="polite"></div><div id="announce" role="status"></div></section><aside id="control-panel" aria-live="polite"></aside></div><footer id="scoreboard"></footer><div id="modal-host"></div><div id="toast" role="status"></div>`;
     this.board=new Board(document.querySelector('#board-area')!, id=>this.selectLand(id));
     document.querySelector('#rules-button')!.addEventListener('click',()=>this.showRules());
+    const mute=document.querySelector<HTMLButtonElement>('#mute-button')!;
+    const showMute=()=>{mute.textContent=this.sfx.muted?'🔇':'🔊';mute.setAttribute('aria-label',this.sfx.muted?'Nyalakan suara':'Matikan suara');};
+    showMute();mute.addEventListener('click',()=>{this.sfx.toggle();showMute();});
+    document.addEventListener('pointerdown',()=>this.sfx.unlock(),{capture:true});
+    document.addEventListener('keydown',()=>this.sfx.unlock(),{capture:true});
     document.addEventListener('keydown',e=>{if(this.phase==='duel'&&!this.cover){if(e.key.toLowerCase()==='a')this.hit(0);if(e.key.toLowerCase()==='l')this.hit(1);}});
     document.addEventListener('visibilitychange',()=>{if(document.hidden && this.phase!=='menu' && this.phase!=='finished') this.pauseForPrivacy();});
     setInterval(()=>this.tick(),100);
+    this.board.onReady=()=>{if(this.phase==='place'&&!this.cover)this.render();else this.updateBoard();};
     this.render(); this.menu(); this.frame();
     if(import.meta.env.DEV || new URLSearchParams(location.search).has('qa')) {
+      window.__NUSA_PROJECT__=(lon,lat)=>this.board.screenAt(lon,lat);
       window.__THREE_GAME_TEST_HOOKS__={
         seed:(n)=>{this.lastSeed=n;},
         setState:async(name)=>{if(!['active-play','hub-inspection'].includes(name))throw new Error(`Unknown state ${name}`);this.start(1,'as',this.lastSeed,undefined,false,true);this.beginNego(0,false);this.beginPlace(0,false);if(name==='hub-inspection')this.selectLand(10);return{state:name};},
@@ -51,9 +79,10 @@ class GeoGame {
     }
   }
   private frame=()=>{
+    this.board.frozen=this.paused||this.cover;
     if(this.phase==='duel'&&!this.cover&&!this.paused){
       this.duelPosition=(1-Math.cos((performance.now()-this.duelStart)/370))/2;
-      const needle=document.querySelector<HTMLElement>('#needle'); if(needle)needle.style.left=`${this.duelPosition*100}%`;
+      const needle=document.querySelector<HTMLElement>('#needle'); if(needle)needle.style.transform=`rotate(${(this.duelPosition-.5)*300}deg)`;
       const left=Math.max(0,5-(performance.now()-this.duelStart)/1000);
       const time=document.querySelector('#duel-time');if(time)time.textContent=left.toFixed(1);
       if(left<=0)this.finishDuel();
@@ -67,23 +96,25 @@ class GeoGame {
   };
   private menu(){
     this.phase='menu';this.cover=false;this.clock=0;
-    document.querySelector('#modal-host')!.innerHTML=`<div class="screen-overlay menu-overlay"><section class="menu-sheet"><div class="eyebrow">STRATEGI RAHASIA · 1–4 MANUSIA · SATU PERANGKAT</div><h1>Nusa<br><em>Telikung</em></h1><p class="lead">Empat faksi. Empat token. Satu kepulauan.<br>Buat janji, pasang gertakan, dan rebut wilayah.</p><div class="fiction">Skenario fiksi. Bukan gambaran peristiwa atau kebijakan nyata.</div><form id="start-form"><div class="form-grid"><label>Manusia<select name="humans"><option value="1">1 manusia + 3 AI</option><option value="2">2 manusia + 2 AI</option><option value="3">3 manusia + 1 AI</option><option value="4">4 manusia</option></select></label><label>Kursi pertama<select name="faction">${FACTIONS.map(f=>`<option value="${f}">${FACTION_META[f].name}</option>`).join('')}</select></label><label>Presiden<select name="president"><option value="">Acak</option>${PRESIDENTS.map(p=>`<option value="${p}">${PRESIDENT_META[p].title}</option>`).join('')}</select></label><label>Seed permainan<input name="seed" type="number" value="${this.lastSeed}" min="1" max="2147483647"></label></div><div class="settings"><label><input type="checkbox" name="timer" checked> Timer fase</label><label><input type="checkbox" name="auto"> Duel otomatis</label><label><input type="checkbox" name="reduced"> Kurangi gerakan</label></div><button class="primary start-button" type="submit">Mulai permainan <span>→</span></button></form><button class="text-button" id="quick-rules">Baca cara bermain</button><small class="slice-note">18 wilayah · 3 sektor · Sulawesi pusat perebutan<br>Logistik / Dana / Intel hanya label. Versi uji aturan. Efek, suara, potret, dan tutorial interaktif menyusul setelah masukan Anda.</small></section><div class="menu-aside"><span class="big-coordinate">0° 47′ S<br>117° 19′ E</span><div class="menu-stamp">ARSIP FIKSI<br><strong>2030</strong></div></div></div>`;
+    document.querySelector('#modal-host')!.innerHTML=`<div class="screen-overlay menu-overlay"><section class="menu-sheet"><div class="menu-intro"><h1>${picture('logo-nusa-telikung','menu-logo','Nusa Telikung').replace('alt=""','alt="Nusa Telikung"')}</h1><p class="lead"><b>Hari ini sekutu, besok ditelikung.</b> Buat janji, pasang gertakan, dan rebut kepulauan sebelum ronde 6 berakhir.</p><small class="fiction">Skenario fiksi. Bukan gambaran peristiwa atau kebijakan nyata.</small></div><form id="start-form"><fieldset class="seats"><legend>Kursi Anda</legend>${FACTIONS.map((f,i)=>`<label style="--faction:${COLORS[f]}"><input type="radio" name="faction" value="${f}" ${i===0?'checked':''}>${emblem(f,`<b>${ICONS[f]}</b>`)}<span>${FACTION_META[f].name}</span></label>`).join('')}</fieldset><fieldset class="humans"><legend>Pemain manusia</legend>${[1,2,3,4].map(n=>`<label><input type="radio" name="humans" value="${n}" ${n===1?'checked':''}><span>${n}</span></label>`).join('')}<small>AI mengisi kursi yang kosong.</small></fieldset><div class="settings"><label><input type="checkbox" name="timer" checked> Timer fase</label><label><input type="checkbox" name="auto"> Duel otomatis</label><label><input type="checkbox" name="reduced"> Kurangi gerakan</label></div><details class="more-settings"><summary>Presiden dan seed</summary><div class="form-grid"><label>Presiden<select name="president"><option value="">Acak</option>${PRESIDENTS.map(p=>`<option value="${p}">${PRESIDENT_META[p].title}</option>`).join('')}</select></label><label>Seed permainan<input name="seed" type="number" value="${this.lastSeed}" min="1" max="2147483647"></label></div></details><button class="primary start-button" type="submit">Mulai permainan →</button><button class="text-button" id="quick-rules" type="button">Baca cara bermain</button></form></section></div>`;
     document.querySelector('#start-form')!.addEventListener('submit',e=>{e.preventDefault();const form=new FormData(e.target as HTMLFormElement);this.reduced=form.has('reduced');this.start(Number(form.get('humans')),form.get('faction') as Faction,Number(form.get('seed'))||2030,(form.get('president')||undefined) as President|undefined,form.has('timer'),form.has('auto'));});
     document.querySelector('#quick-rules')!.addEventListener('click',()=>this.showRules());
     this.render();
   }
   start(count:number,first:Faction,seed:number,president:President|undefined,timer:boolean,auto:boolean){
-    this.lastSeed=seed;this.state=createGame(seed,president);this.humans=[first,...FACTIONS.filter(f=>f!==first)].slice(0,count);
-    this.active=first;this.timer=timer;this.autoDuel=auto;this.result=null;this.chat=[];this.cover=false;this.paused=false;
+    this.lastSeed=seed;this.state=createGame(seed,president);this.postcard=true;this.humans=[first,...FACTIONS.filter(f=>f!==first)].slice(0,count);
+    this.active=first;this.board.cancelBattle();this.timer=timer;this.autoDuel=auto;this.result=null;this.chat=[];this.cover=false;this.paused=false;
     document.querySelector('#modal-host')!.innerHTML='';this.prepareRound();this.changePhase('news',15);
   }
   prepareRound(){
     this.plans={as:[],china:[],rusia:[],aus:[]};this.choices={as:'setia',china:'setia',rusia:'setia',aus:'setia'};
     this.pacts=choosePacts(this.state,this.state.seed+this.state.round*991).filter(p=>!this.humans.includes(p.a)&&!this.humans.includes(p.b));
-    this.offers=[];this.chat=[];this.notice='';this.selectedLand=null;this.selectedToken=null;this.swaps=[];this.swapUsed=false;this.result=null;this.duelWinners.clear();
+    this.proposals=[];this.sent={as:0,china:0,rusia:0,aus:0};this.stage=0;this.banner('');this.offers=[];this.chat=[];this.notice='';this.selectedLand=null;this.selectedToken=null;this.swaps=[];this.swapUsed=false;this.result=null;this.duelWinners.clear();
   }
-  private changePhase(p:Phase,seconds:number){this.phase=p;this.clock=seconds;this.deadline=performance.now()+seconds*1000;this.notice='';this.render();}
-  private beginNego(index:number,cover=true){this.turnIndex=index;this.active=this.humans[index];this.changePhase('nego',60);if(cover&&this.humans.length>1)this.handoff();}
+  private changePhase(p:Phase,seconds:number){
+    if(p==='news'&&this.state.round===6){this.announce('MALAM TERAKHIR','Wilayah yang direbut malam ini bernilai 2 poin.','night');this.sfx.play('night');}
+    this.phase=p;this.clock=seconds;this.deadline=performance.now()+seconds*1000;this.notice='';this.render();}
+  private beginNego(index:number,cover=true){this.turnIndex=index;this.active=this.humans[index];this.prepareDeals();this.changePhase('nego',60);if(cover&&this.humans.length>1)this.handoff();}
   private beginPlace(index:number,cover=true){this.turnIndex=index;this.active=this.humans[index];this.selectedToken=null;this.selectedLand=null;this.changePhase('place',45);if(cover&&this.humans.length>1)this.handoff();}
   private beginRussia(){
     // Plans are chosen after public negotiations; no AI receives human plans.
@@ -94,12 +125,13 @@ class GeoGame {
       const backs=FACTIONS.flatMap(faction=>this.plans[faction].map(o=>({faction:faction as Owner,territory:o.territory})));
       backs.push(...generateIndonesiaOrders(this.state).map(o=>({faction:'indonesia' as Owner,territory:o.territory})));
       this.plans.rusia=chooseRussiaSwap(observe(this.state,'rusia'),this.plans.rusia,backs);this.swapUsed=true;
+      this.clock=5;this.deadline=performance.now()+5000;
     }
     this.render();
   }
   private handoff(){
     this.cover=true;this.selectedToken=null;this.selectedLand=null;this.render();
-    document.querySelector('#modal-host')!.innerHTML=`<div class="screen-overlay privacy-overlay"><section class="privacy-sheet"><span class="lock-mark">▣</span><div class="eyebrow">LAYAR PRIVASI</div><h2>Serahkan ke pemain berikutnya</h2><p>Giliran <strong style="color:${COLORS[this.active]}">${factionName(this.active)}</strong>.<br>Pastikan pemain lain tidak melihat layar.</p><button class="primary" id="uncover">Saya pemain ${factionName(this.active)} →</button></section></div>`;
+    document.querySelector('#modal-host')!.innerHTML=`<div class="screen-overlay privacy-overlay"><section class="privacy-sheet"><span class="seat-mark">${emblem(this.active,ICONS[this.active])}</span><div class="eyebrow">Surat rahasia</div><h2>Serahkan ke pemain berikutnya</h2><p>Giliran <strong style="color:${INK[this.active]}">${factionName(this.active)}</strong>.<br>Pastikan pemain lain tidak melihat layar.</p><button class="primary" id="uncover">Saya pemain ${factionName(this.active)} →</button></section></div>`;
     document.querySelector('#uncover')!.addEventListener('click',()=>{this.cover=false;document.querySelector('#modal-host')!.innerHTML='';this.deadline=performance.now()+this.clock*1000;this.render();});
   }
   private pauseForPrivacy(){
@@ -125,12 +157,12 @@ class GeoGame {
       }
       case 'russia':this.prepareReveal();break;
       case 'reveal':this.nextBattle();break;
-      case 'score':if(this.state.status==='finished'){this.changePhase('finished',0);}else{this.prepareRound();this.changePhase('news',15);}break;
+      case 'score':if(this.state.status==='finished'){this.changePhase('finished',0);this.sfx.play(this.state.winners.some(w=>w!=='indonesia'&&this.humans.includes(w))?'win':'lose');}else{this.prepareRound();this.changePhase('news',15);}break;
     }
   }
   selectLand(id:number){
     if(this.cover||this.phase==='menu')return;
-    this.selectedLand=id;
+    this.selectedLand=id;if(this.phase==='nego')this.deal.land=id;this.sfx.play('tap');
     if(this.phase==='place'&&this.selectedToken!==null)this.place(this.selectedToken,id);
     else if(this.phase==='russia'&&this.humans.includes('rusia')&&!this.swapUsed&&this.plans.rusia.some(o=>o.territory===id))this.toggleSwap(id);
     this.render();
@@ -140,7 +172,7 @@ class GeoGame {
     const next=current.filter(o=>o.token!==token&&o.territory!==id);next.push({token,territory:id});
     const filled=completePlan(this.state,this.active,next,this.state.seed+17);
     if(!next.every(o=>filled.some(v=>v.token===o.token&&v.territory===o.territory))){this.toast('Wilayah di luar jangkauan. Koalisi Utara hanya punya satu penempatan jauh.');return;}
-    this.plans[this.active]=next;this.selectedLand=id;this.selectedToken=null;this.notice=`Token ${token===0?'Gertak':token} dipasang di ${territoryName(id)}.`;this.render();
+    this.plans[this.active]=next;this.selectedLand=id;this.selectedToken=null;this.sfx.play('place');this.notice=`Token ${token===0?'Gertak':token} dipasang di ${territoryName(id)}.`;this.render();
   }
   private legalForSelected(){
     if(this.phase!=='place'||this.cover)return[];
@@ -151,22 +183,74 @@ class GeoGame {
     return TERRITORIES.map(t=>t.id).filter(id=>!rest.some(o=>o.territory===id)&&(base.includes(id)||(this.active==='as'&&!remoteUsed)));
   }
   private toggleSwap(id:number){if(this.swapUsed)return;this.swaps=this.swaps.includes(id)?this.swaps.filter(v=>v!==id):[...this.swaps.slice(-1),id];this.render();}
+  private mood(from:Faction,to:Faction){const t=this.state.players.find(p=>p.id===from)!.trust[to];return t<=-2?{face:'😡',text:'Dendam'}:t<0?{face:'😒',text:'Curiga'}:t>=2?{face:'😄',text:'Percaya'}:{face:'😐',text:'Netral'};}
+  private tied(f:Faction){return this.pacts.some(p=>p.a===f||p.b===f);}
+  private say(from:Owner,text:string){this.chat.push(`${factionName(from)}: ${text}`);}
+  private note(from:Faction,to:Faction,kind:'janji'|'ancam'|'ajak',territory:number,accepted=true){(this.state.negotiations??=[]).push({round:this.state.round,from,to,kind,territory,accepted});}
+  private sealPact(from:Faction,ai:Faction){
+    const trust=this.state.players.find(p=>p.id===ai)!.trust[from];
+    this.pacts.push({a:from,b:ai,choiceA:'setia',choiceB:randomAt(this.state.seed,this.state.round,FACTIONS.indexOf(ai),69)<(trust<0?.55:.23)?'khianat':'setia'});this.sfx.play('loyal');
+  }
+  /** AI seats approach the active human first; two visitors at most keeps the phase short. */
+  private prepareDeals(){
+    const seats=FACTIONS.filter(f=>!this.humans.includes(f)).sort((a,b)=>randomAt(this.state.seed,this.state.round,FACTIONS.indexOf(a),this.turnIndex,41)-randomAt(this.state.seed,this.state.round,FACTIONS.indexOf(b),this.turnIndex,41));
+    this.proposals=[];
+    for(const ai of seats){
+      if(this.proposals.length===2)break;
+      const open=!this.tied(ai)&&!this.tied(this.active)&&!this.proposals.some(p=>p.kind==='pakta');
+      const offer=aiProposal(observe(this.state,ai),this.active,open);if(offer)this.proposals.push(offer);
+    }
+    const target=FACTIONS.find(f=>f!==this.active&&!this.tied(f))??FACTIONS.find(f=>f!==this.active)!;
+    this.deal={target,kind:this.tied(this.active)?'ajak':'pakta',land:this.suggested('ajak',target)[0]??0};
+  }
+  private suggested(kind:Deal,target:Faction):number[]{
+    const mine=new Set(legalTerritories(this.state,this.active)),theirs=new Set(legalTerritories(this.state,target));
+    const rank=(ids:number[])=>ids.sort((a,b)=>Number(mine.has(b)&&theirs.has(b))-Number(mine.has(a)&&theirs.has(a)));
+    const ids=this.state.lands.filter(l=>l.owner===(kind==='ajak'?'indonesia':target)).map(l=>l.id);
+    return rank(kind==='ajak'?ids.filter(id=>theirs.has(id)):ids);
+  }
+  private proposalText(p:Proposal){
+    const place=territoryName(p.territory);
+    if(p.kind==='pakta')return'Mari buat Pakta. Kami setia... selama Anda setia.';
+    if(p.kind==='janji')return`Jangan sentuh ${place}, dan kami tidak menyentuh ${territoryName(p.offered!)}. Sepakat?`;
+    if(p.kind==='ajak')return`Indonesia lengah di ${place}. Kita serbu bersama?`;
+    return`Jauhi ${place}, atau kami balas!`;
+  }
+  private answerProposal(index:number,yes:boolean){
+    const p=this.proposals[index];if(!p||p.to!==this.active)return;this.proposals.splice(index,1);this.sfx.play(yes?'message':'tap');
+    this.say(p.from,this.proposalText(p));
+    if(p.kind==='pakta'){
+      if(yes&&(this.tied(p.from)||this.tied(p.to)))this.say(p.to,'Terlambat, sudah ada yang terikat Pakta.');
+      else if(yes){this.sealPact(p.to,p.from);this.say(p.to,'Setuju. Pakta terbentuk!');}
+      else this.say(p.to,'Tidak kali ini.');
+    }else if(p.kind==='janji'){
+      if(yes){this.note(p.to,p.from,'janji',p.territory);this.note(p.from,p.to,'janji',p.offered!);}
+      this.say(p.to,yes?'Sepakat. Jangan ingkar.':'Kami tidak berjanji apa-apa.');
+    }else if(p.kind==='ajak'){if(yes)this.note(p.to,p.from,'ajak',p.territory);this.say(p.to,yes?'Ayo, kita serbu bersama!':'Silakan maju sendiri.');}
+    else if(yes){this.note(p.to,p.from,'janji',p.territory);this.say(p.to,'Baik, kami mundur dari sana.');}
+    else {this.note(p.to,p.from,'ancam',p.territory);this.say(p.to,'Coba saja hentikan kami!');}
+    this.render();
+  }
   private sendMessage(){
-    const target=(document.querySelector('#nego-target') as HTMLSelectElement).value as Faction;
-    const kind=(document.querySelector('#nego-kind') as HTMLSelectElement).value;
-    const id=Number((document.querySelector('#nego-land') as HTMLSelectElement).value);
-    const phrase=kind==='pakta'?'menawarkan Pakta':`${kind==='janji'?'berjanji tidak menyerang':kind==='ancam'?'mengancam':'mengajak menyerang Indonesia di'} ${territoryName(id)}`;
-    this.chat.push(`${factionName(this.active)} → ${factionName(target)}: ${phrase}.`);
+    const {target,kind,land}=this.deal,human=this.humans.includes(target);
+    if(!human&&this.sent[target]>=PATIENCE){this.toast(`${factionName(target)} sudah bosan bicara ronde ini.`);return;}
+    if(kind==='pakta'&&(this.tied(this.active)||this.tied(target))){this.toast('Salah satu pemain sudah terikat Pakta.');return;}
+    this.sent[target]++;this.sfx.play('message');
+    this.chat.push(`${factionName(this.active)} → ${factionName(target)}: ${kind==='pakta'?'menawarkan Pakta':`${kind==='janji'?'berjanji tidak menyerang':kind==='ancam'?'mengancam':'mengajak menyerang Indonesia di'} ${territoryName(land)}`}.`);
+    const reply=human?null:aiReply(observe(this.state,target),this.active,kind,land,this.state.seed+this.chat.length*163+this.state.round);
+    if(reply)this.chat.push(reply.text);
     if(kind==='pakta'){
-      if(this.pacts.some(p=>[p.a,p.b].includes(this.active)||[p.a,p.b].includes(target))){this.toast('Salah satu pemain sudah terikat Pakta.');this.render();return;}
-      if(this.humans.includes(target)){if(!this.offers.some(o=>o.from===this.active&&o.to===target))this.offers.push({from:this.active,to:target});this.chat.push('Tawaran menunggu jawaban pada giliran penerima.');}
-      else {const reply=aiReply(observe(this.state,target),this.active,kind,id,this.state.seed+this.chat.length*163+this.state.round);this.chat.push(`${factionName(target)}: ${reply.text}`);if(reply.accepted)this.pacts.push({a:this.active,b:target,choiceA:'setia',choiceB:randomAt(this.state.seed,this.state.round,FACTIONS.indexOf(target),69)<.23?'khianat':'setia'});}
-    }else {
-      const reply=!this.humans.includes(target)?aiReply(observe(this.state,target),this.active,kind,id,this.state.seed+this.chat.length*163):null;
-      if(reply)this.chat.push(`${factionName(target)}: ${reply.text}`);
-      this.state.negotiations??=[];
-      this.state.negotiations.push({round:this.state.round,from:this.active,to:target,kind:kind as 'janji'|'ancam'|'ajak',territory:id,accepted:reply?.accepted??true});
-      if(kind==='janji'&&reply?.accepted)this.state.negotiations.push({round:this.state.round,from:target,to:this.active,kind:'janji',territory:id,accepted:true});
+      if(human){if(!this.offers.some(o=>o.from===this.active&&o.to===target))this.offers.push({from:this.active,to:target});this.chat.push('Tawaran menunggu jawaban pada giliran penerima.');}
+      else if(reply!.accepted)this.sealPact(this.active,target);
+    }else{
+      this.note(this.active,target,kind,land,reply?.accepted??true);
+      if(kind==='janji'&&reply?.accepted){
+        // A promise about the target's own island is answered with one about ours.
+        const reach=legalTerritories(this.state,target),mine=this.state.lands.filter(l=>l.owner===this.active&&reach.includes(l.id)).map(l=>l.id);
+        const back=this.state.lands[land].owner===target?mine[0]:land;
+        if(back!==undefined)this.note(target,this.active,'janji',back);
+        if(back!==undefined&&back!==land)this.say(target,`Sebagai balasan, ${territoryName(back)} aman dari kami.`);
+      }
     }
     this.render();
   }
@@ -206,64 +290,153 @@ class GeoGame {
   private resolve(){
     this.cover=false;document.querySelector('#modal-host')!.innerHTML='';
     this.result=resolveRound(this.state,this.plans,this.pacts,this.autoDuel?undefined:(a,b,id)=>this.duelWinners.get(id)??(randomAt(this.state.seed,this.state.round,id,912)<.5?a:b));
-    const quiet=this.result.result.battles.filter(b=>Object.keys(b.orders).length<=1);
+    const quiet=this.result.result.battles.filter(b=>Object.keys(b.orders).length===1);
     const busy=this.result.result.battles.filter(b=>Object.keys(b.orders).length>1).sort((a,b)=>Object.keys(a.orders).length-Object.keys(b.orders).length||Math.max(...Object.values(a.totals) as number[])-Math.max(...Object.values(b.totals) as number[]));
-    this.revealGroups=[...(quiet.length?[quiet]:[]),...busy.map(b=>[b])];this.revealIndex=0;this.changePhase('reveal',Math.ceil(75/Math.max(1,this.revealGroups.length)));
+    this.revealGroups=[...(quiet.length?[quiet]:[]),...busy.map(b=>[b])];this.revealIndex=0;
+    for(const s of scoreGame(this.state))this.before[s.faction]=s.total;
+    this.openGroup();
   }
   private nextBattle(){
-    if(this.revealIndex+1<this.revealGroups.length){this.revealIndex++;this.changePhase('reveal',Math.ceil(75/this.revealGroups.length));}
+    if(this.revealIndex+1<this.revealGroups.length){this.revealIndex++;this.openGroup();}
     else this.showScore();
   }
-  private showScore(){if(!this.result)return;this.state=this.result.state;this.selectedLand=null;this.changePhase('score',15);}
+  /** One reveal beat. The outcome stays hidden in the panel until the clash lands on the board. */
+  private openGroup(){
+    const group=this.revealGroups[this.revealIndex],last=this.revealIndex===this.revealGroups.length-1,single=group?.length===1;
+    this.stage=this.reduced||!group?2:0;this.selectedLand=null;this.changePhase('reveal',this.reduced?6:12);
+    if(!group)return;
+    const title=single?territoryName(group[0].territory):'Wilayah tenang';
+    if(this.reduced){this.battleResult(group);return;}
+    this.banner(`<small>${last?'PERTEMPURAN PUNCAK':`BUKAAN ${this.revealIndex+1}/${this.revealGroups.length}`}</small><strong>${title}</strong>`,last?'hot':'');
+    this.board.playBattles(group,last&&single,{
+      suspense:()=>{if(single)this.sfx.play('suspense',last?2:1);},
+      open:()=>{this.stage=1;this.sfx.play('flip');this.refreshBattle();},
+      charge:()=>this.sfx.play('charge'),
+      impact:popped=>{this.sfx.play('impact',single?last?3:2:0);if(popped)this.sfx.play('pop');},
+      result:()=>{this.stage=2;this.battleResult(group);this.refreshBattle();},
+      done:()=>{this.deadline=performance.now()+(last?2600:1500);},
+    });
+  }
+  private battleResult(group:Battle[]){
+    const taken=group.filter(b=>b.winner!==b.previousOwner);this.sfx.play(taken.length?'capture':'hold');
+    if(group.length!==1){this.banner(`<small>Wilayah tenang</small><strong>${taken.length?`${taken.length} wilayah berpindah`:'Tidak ada yang berpindah'}</strong>`);return;}
+    const b=group[0],bluffer=FACTIONS.find(f=>b.orders[f]===0&&FACTIONS.some(o=>o!==f&&b.orders[o]===3));
+    const line=quip(b,this.state.seed+this.state.round);
+    this.banner(`<small>${territoryName(b.territory)}</small><strong style="color:${COLORS[b.winner]}">${factionName(b.winner)} ${taken.length?'merebut!':'bertahan!'}</strong>${bluffer?`<em>🎈 Kena Gertak! ${factionName(bluffer)} +1 poin</em>`:`<q>${line}</q>`}`,taken.length?'hot':'');
+  }
+  private refreshBattle(){
+    const list=document.querySelector('.battle-list');if(this.phase!=='reveal'||!list)return;
+    list.innerHTML=this.battlesHtml();this.renderStatus();this.updateBoard();
+  }
+  private battlesHtml(){
+    const group=this.revealGroups[this.revealIndex]||[];
+    return group.map(b=>`<article class="battle ${this.stage===2&&b.winner!==b.previousOwner?'taken':''}"><strong>${territoryName(b.territory)}</strong><div class="battle-orders">${Object.entries(b.orders).map(([f,t])=>`<span style="color:${INK[f as Owner]}">${emblem(f as Owner,ICONS[f as Owner])} ${this.stage===0?'▣':t===0?'Gertak':t}</span>`).join('')}</div>${this.stage===0?'<small>Token masih tertutup...</small>':`<small>${Object.entries(b.totals).map(([f,t])=>`${factionName(f as Owner)} ${t}`).join(' · ')}</small>`}${this.stage===2?`<p><b style="color:${INK[b.winner]}">${factionName(b.winner)}</b> ${b.winner===b.previousOwner?'bertahan':'merebut'}${b.duel?' lewat duel':''}.</p><small>${b.reason}</small>`:''}</article>`).join('');
+  }
+  /** Ownership as the audience has seen it so far; unopened results never leak early. */
+  private shown():GameState{
+    if(this.phase!=='reveal'||!this.result)return this.state;
+    const seen=this.revealGroups.slice(0,this.revealIndex+(this.stage===2?1:0)).flat(),winners=new Map(seen.map(b=>[b.territory,b.winner]));
+    return{...this.state,lands:this.state.lands.map(l=>winners.has(l.id)?{...l,owner:winners.get(l.id)!}:l)};
+  }
+  private banner(html:string,tone=''){const node=document.querySelector<HTMLElement>('#battle-banner')!;node.innerHTML=html;node.className=html?`visible ${tone}`:'';}
+  private announce(title:string,text:string,tone:string){
+    const node=document.querySelector<HTMLElement>('#announce')!;node.innerHTML=`${tone==='betray'?picture('pakta-khianat','announce-card'):tone==='loyal'?picture('pakta-setia','announce-card'):''}<strong>${title}</strong><span>${text}</span>`;node.className='';void node.offsetWidth;node.className=`visible ${tone}`;
+    clearTimeout(this.announceTimer);this.announceTimer=window.setTimeout(()=>{node.className='';},3200);
+  }
+  private showScore(){
+    if(!this.result)return;this.board.cancelBattle();this.banner('');this.state=this.result.state;this.selectedLand=null;this.changePhase('score',15);
+    // A pact the players were part of always outranks gossip between AI seats.
+    const ours=this.pacts.filter(p=>this.humans.includes(p.a)||this.humans.includes(p.b)),told=ours.length?ours:this.pacts;
+    const stabs=betrayals(told),mutual=told.some(p=>p.choiceA==='khianat'&&p.choiceB==='khianat'),mine=stabs.find(x=>this.humans.includes(x.victim))??stabs.find(x=>this.humans.includes(x.traitor))??stabs[0];
+    if(mine){this.announce('DITELIKUNG!',`${factionName(mine.traitor)} mengkhianati ${factionName(mine.victim)} dan mendapat 2 poin.`,'betray');this.sfx.play('betray');}
+    else if(mutual){this.announce('SALING TELIKUNG!','Dua-duanya berkhianat, dua-duanya rugi 1 poin.','betray');this.sfx.play('betray');}
+    else if(ours.length){this.announce('PAKTA DITEPATI','Kedua pihak setia dan mendapat 1 poin.','loyal');this.sfx.play('loyal');}
+  }
   private toast(s:string){const node=document.querySelector<HTMLElement>('#toast')!;node.textContent=s;node.classList.add('visible');setTimeout(()=>node.classList.remove('visible'),3500);}
   private phaseIndex(){return this.phase==='news'?0:this.phase==='nego'?1:this.phase==='place'?2:this.phase==='russia'?3:['duel','reveal'].includes(this.phase)?4:5;}
+  private renderStatus(){
+    const round=this.phase==='score'?this.result?.result.round??this.state.round:this.state.round,count=indonesiaCount(this.shown()),safe=count<INDONESIA_WIN_THRESHOLD;
+    document.querySelector('#top-status')!.innerHTML=`<span class="round-chip">RONDE <b>${Math.min(6,round)}</b>/6</span><span class="id-warning ${safe?'safe':''}">${emblem('indonesia',ICONS.indonesia)} INDONESIA <b>${count}</b><small>${safe?'aman':`target ≤ ${INDONESIA_WIN_THRESHOLD-1}`}</small><i class="id-meter" aria-hidden="true"><i style="width:${count/18*100}%"></i><i class="limit" style="left:${INDONESIA_WIN_THRESHOLD/18*100}%"></i></i></span>`;
+  }
   render(){
-    const p=PRESIDENT_META[this.state.president],round=this.phase==='score'?this.result?.result.round??this.state.round:this.state.round;
-    document.querySelector('#top-status')!.innerHTML=`<span class="round-chip">RONDE <b>${Math.min(6,round)}</b>/6</span><span class="id-warning">${ICONS.indonesia} INDONESIA <b>${indonesiaCount(this.state)}</b><small> / batas 4 di akhir</small></span>`;
-    document.querySelector('#phase-strip')!.innerHTML=`<div class="phase-steps">${PHASES.map((s,i)=>`<span class="${i===this.phaseIndex()?'current':i<this.phaseIndex()?'past':''}"><b>${i+1}</b>${s}</span>`).join('')}</div><div class="timer"><span id="timer-value">${this.timer?`${this.clock} dtk`:'Timer mati'}</span><button id="timer-toggle" title="Aktifkan atau matikan timer">${this.timer?'◷':'∞'}</button></div>`;
+    const p=PRESIDENT_META[this.state.president],panel=document.querySelector<HTMLElement>('#control-panel')!,scroll=this.renderedPhase===this.phase+this.active?panel.scrollTop:0;
+    this.renderStatus();
+    document.querySelector('#phase-strip')!.innerHTML=`<div class="phase-steps">${PHASES.map((s,i)=>`<span class="${i===this.phaseIndex()?'current':i<this.phaseIndex()?'past':''}"><b>${i<this.phaseIndex()?'✓':i+1}</b><em>${s}</em></span>`).join('')}</div>`;
+    document.querySelector('#timer-slot')!.innerHTML=`<div class="timer ${this.timer&&this.clock<=10&&this.clock>0?'low':''}"><span id="timer-value">${this.timer?`${this.clock} dtk`:'Timer mati'}</span><button id="timer-toggle" title="Aktifkan atau matikan timer">${this.timer?'◷':'∞'}</button></div>`;
     document.querySelector('#timer-toggle')!.addEventListener('click',()=>{this.timer=!this.timer;this.deadline=performance.now()+this.clock*1000;this.render();});
-    document.querySelector('#control-panel')!.innerHTML=this.cover?'<div class="eyebrow">MENUNGGU PEMAIN</div><h2>Layar ditutup</h2><p>Token dan sikap Pakta disembunyikan.</p>':this.panel(p);
-    if(!this.cover&&this.selectedLand!==null)document.querySelector('#control-panel')!.insertAdjacentHTML('afterbegin',this.landInfo());
-    this.wirePanel();this.updateBoard();
+    document.querySelector('#control-panel')!.innerHTML=this.cover?'<div class="eyebrow">Menunggu pemain</div><h2>Layar ditutup</h2><p>Token dan sikap Pakta disembunyikan.</p>':this.panel(p);
+    const land=!this.cover&&this.selectedLand!==null&&this.phase!=='reveal'?this.landInfo():'',wide=innerWidth>1000;
+    document.querySelector('#land-slot')!.innerHTML=wide?land:'';if(!wide)panel.insertAdjacentHTML('afterbegin',land);
+    this.renderStage();
+    this.wirePanel();this.updateBoard();panel.scrollTop=scroll;this.renderedPhase=this.phase+this.active;
     const scores=scoreGame(this.state);
-    document.querySelector('#scoreboard')!.innerHTML=`<div class="score-title">PAPAN SKOR<small>sementara</small></div>${FACTIONS.map(f=>{const s=scores.find(v=>v.faction===f)!;return `<div class="faction-score ${this.humans.includes(f)?'human':''}" style="--faction:${COLORS[f]}"><b class="faction-symbol">${ICONS[f]}</b><div><strong>${factionName(f)}</strong><small>${this.humans.includes(f)?'MANUSIA':'AI'} · ${s.territories} wilayah</small></div><span>${s.total}<small>poin</small></span></div>`;}).join('')}`;
+    document.querySelector('#scoreboard')!.innerHTML=`${FACTIONS.map(f=>{const s=scores.find(v=>v.faction===f)!;return `<div class="faction-score ${this.humans.includes(f)?'human':''} ${f===this.active&&['nego','place','russia'].includes(this.phase)?'active':''}" style="--faction:${COLORS[f]}"><b class="faction-symbol">${emblem(f,ICONS[f])}</b><div><strong><i class="map-symbol" title="Simbol di peta">${ICONS[f]}</i> ${factionName(f)}</strong><small>${this.humans.includes(f)?'Manusia':'AI'} · ${s.territories} wilayah</small></div>${this.tied(f)&&!['menu','score','finished'].includes(this.phase)?`<span class="pact-mark" title="Terikat Pakta ronde ini">${picture('ikon-pakta','pact-icon','🤝')}</span>`:''}<span>${s.total}${this.phase==='score'&&s.total!==this.before[f]?`<i class="delta ${s.total>this.before[f]?'up':'down'}">${s.total>this.before[f]?'+':'−'}${Math.abs(s.total-this.before[f])}</i>`:''}<small>poin</small></span></div>`;}).join('')}`;
     document.body.classList.toggle('reduced-motion',this.reduced);
   }
   private panel(p:typeof PRESIDENT_META[President]):string{
-    const head=`<div class="eyebrow">${this.phase==='news'?'SIARAN RESMI':this.phase==='finished'?'HASIL AKHIR':this.phase==='reveal'?'SEMUA TOKEN DIBUKA':this.phase==='score'?'LAPORAN RONDE':factionName(this.active).toUpperCase()}</div>`;
+    const head=`<div class="eyebrow">${this.phase==='news'?'Siaran resmi':this.phase==='finished'?'Hasil akhir':this.phase==='reveal'?'Semua token dibuka':this.phase==='score'?'Laporan ronde':this.phase==='duel'?'Kekuatan seri':factionName(this.active)}</div>`;
     if(this.phase==='menu')return`${head}<h2>Ruang strategi</h2><p>Siapkan empat token. Nasib kepulauan ada di tangan kalian.</p>`;
-    if(this.phase==='news')return`${head}<h2>Kabar Istana</h2><div class="president-card"><div class="president-seal">RI</div><div><strong>${p.name}</strong><small>Presiden fiktif · ${p.title}</small></div></div><blockquote>“${p.quote}”</blockquote><p>${p.description}</p><p class="muted">Token Indonesia ronde ini: <b>${BALANCE_RULES.indonesiaTokens[this.state.president].join(" · ")}</b></p>${this.state.favored?`<p class="event-note">Memihak <b>${factionName(this.state.favored)}</b>. Token 3 mereka bernilai 4.</p>`:''}${this.state.strongest?`<p class="muted">Pemain terkuat: ${factionName(this.state.strongest)}</p>`:'<p class="muted">Belum ada satu pemain terkuat.</p>'}<div class="goal-note">Indonesia saat ini <b>${indonesiaCount(this.state)} wilayah</b>. Turunkan menjadi 3 atau kurang sebelum permainan berakhir.</div>${this.action('Mulai negosiasi →')}`;
-    if(this.phase==='nego')return`${head}<h2>Semua boleh berjanji.</h2><p>Tak ada janji yang mengikat. AI bisa menerima, menolak, atau berbohong.</p><div class="nego-form"><label>Bicara dengan<select id="nego-target">${FACTIONS.filter(f=>f!==this.active).map(f=>`<option value="${f}">${factionName(f)}</option>`).join('')}</select></label><label>Pesan cepat<select id="nego-kind"><option value="janji">Janji tidak menyerang</option><option value="ancam">Ancam wilayah</option><option value="ajak">Ajak menyerang Indonesia</option><option value="pakta">Tawarkan Pakta</option></select></label><label>Wilayah<select id="nego-land">${TERRITORIES.map(t=>`<option value="${t.id}">${t.id+1}. ${t.name}</option>`).join('')}</select></label><button id="send-message" class="secondary">Kirim pesan ↗</button></div>${this.offersHtml()}${this.pactHtml(false)}<div class="chat-log">${this.chat.slice(-7).map(s=>`<p>${escape(s)}</p>`).join('')||'<p class="muted">Ruang negosiasi masih sunyi.</p>'}</div>${this.action('Selesai negosiasi →')}`;
+    if(this.phase==='news')return`${head}<h2>Kabar Istana</h2><p class="rule-line"><b>${p.title}.</b> ${p.description.replace(/ Token Indonesia:.*$/,'')}</p><div class="fact"><span>Token Indonesia</span><b>${BALANCE_RULES.indonesiaTokens[this.state.president].map(t=>`<i>${t}</i>`).join('')}</b></div>${this.state.favored?`<p class="event-note">Memihak <b>${factionName(this.state.favored)}</b>. Token 3 mereka bernilai 4.</p>`:''}${this.state.strongest?`<div class="fact"><span>Pemain terkuat</span><b style="color:${INK[this.state.strongest]}">${factionName(this.state.strongest)}</b></div>`:'<div class="fact"><span>Pemain terkuat</span><b>Belum ada</b></div>'}<div class="goal-note">Indonesia saat ini <b>${indonesiaCount(this.state)} wilayah</b>. Turunkan menjadi ${INDONESIA_WIN_THRESHOLD-1} atau kurang sebelum permainan berakhir.</div>${this.action('Mulai negosiasi →')}`;
+    if(this.phase==='nego'){
+      const d=this.deal,info=DEALS.find(x=>x.kind===d.kind)!,near=this.suggested(d.kind,d.target),option=(id:number)=>`<option value="${id}" ${id===d.land?'selected':''}>${id+1}. ${TERRITORIES[id].name}</option>`,rest=TERRITORIES.map(t=>t.id).filter(id=>!near.includes(id));
+      const answers:Record<Deal,[string,string]>={pakta:['Terima','Tolak'],janji:['Sepakat','Tolak'],ajak:['Serbu!','Tidak'],ancam:['Mundur','Tantang!']};
+      return`${head}<h2>Semua boleh berjanji</h2>${this.proposals.map((p,i)=>`<div class="proposal" style="--from:${INK[p.from]}">${picture(CARD[p.kind],'proposal-card')}<strong>${this.mood(p.from,this.active).face} ${factionName(p.from)}</strong><p>“${this.proposalText(p)}”</p><div><button data-reply="${i}" data-yes="1">${answers[p.kind][0]}</button><button data-reply="${i}">${answers[p.kind][1]}</button></div></div>`).join('')}${this.offersHtml()}
+      <div class="deal"><span class="deal-label">Giliran Anda bicara</span><div class="deal-targets">${FACTIONS.filter(f=>f!==this.active).map(f=>{const m=this.mood(f,this.active),ai=!this.humans.includes(f);return`<button data-target="${f}" aria-pressed="${f===d.target}" style="--from:${INK[f]}">${emblem(f,`<b>${ICONS[f]}</b>`)}${factionName(f)}<small>${ai?`${m.face} ${this.sent[f]>=PATIENCE?'Bosan':m.text}`:'Manusia'}${this.tied(f)?' · Pakta':''}</small></button>`;}).join('')}</div>
+      <div class="deal-kinds">${DEALS.map(k=>`<button data-kind="${k.kind}" aria-pressed="${k.kind===d.kind}">${picture(CARD[k.kind],'deal-card',`<b>${k.icon}</b>`)}${k.label}</button>`).join('')}</div>
+      <small class="muted">${info.hint}</small>${d.kind==='pakta'?'':`<label>Wilayah (atau ketuk di peta)<select id="nego-land">${near.length?`<optgroup label="Disarankan">${near.map(option).join('')}</optgroup>`:''}<optgroup label="Lainnya">${rest.map(option).join('')}</optgroup></select></label>`}<button id="send-message" class="secondary">${info.icon} Kirim ke ${factionName(d.target)}</button></div>
+      ${this.chat.length?`<div class="chat-log">${this.chat.slice(-6).reverse().map(x=>`<p>${escape(x)}</p>`).join('')}</div>`:''}${this.pactHtml(false)}${this.action('Selesai negosiasi →')}`;
+    }
     if(this.phase==='place'){
       const orders=this.plans[this.active],remaining=4-orders.length;
-      return`${head}<h2>Pasang secara rahasia.</h2><p>Pilih atau seret token ke wilayah yang menyala. ${remaining?`Sisa <b>${remaining} token</b>.`:'Semua token siap dibuka.'}</p><div class="ability">${ICONS[this.active]} ${FACTION_META[this.active].ability}</div><div class="token-tray">${([3,2,1,0] as Token[]).map(t=>{const placed=orders.find(o=>o.token===t);return`<button class="token ${this.selectedToken===t?'chosen':''} ${placed?'placed':''}" data-token="${t}" aria-pressed="${this.selectedToken===t}" style="--token:${COLORS[this.active]}"><b>${t===0?'?':t}</b><span>${TOKEN_NAMES[t]}<small>${placed?`di wilayah ${placed.territory+1}`:'belum dipasang'}</small></span></button>`;}).join('')}</div>${this.notice?`<p class="placement-notice">${this.notice}</p>`:''}<div class="placement-list">${orders.map(o=>`<button data-remove="${o.token}" title="Ambil kembali token">${o.token===0?'?':o.token} → ${o.territory+1} <span>×</span></button>`).join('')}</div>${this.offersHtml()}${this.pactHtml(true)}${this.action(remaining?'Siap · isi sisa secara acak →':'Kunci empat token →')}<small class="muted">Angka token hanya terlihat oleh kursi ini.</small>`;
+      return`${head}<h2>Pasang secara rahasia</h2><p>${remaining?`Seret atau ketuk token, lalu pilih wilayah yang menyala. Sisa <b>${remaining}</b>.`:'Keempat token sudah di tempatnya.'}</p><div class="token-tray">${([3,2,1,0] as Token[]).map(t=>{const placed=orders.find(o=>o.token===t);return`<button class="token ${this.selectedToken===t?'chosen':''} ${placed?'placed':''}" data-token="${t}" aria-pressed="${this.selectedToken===t}" style="--token:${INK[this.active]}">${this.miniature(t)}<b>${t}</b><span>${TOKEN_NAMES[t]}<small>${placed?TERRITORIES[placed.territory].short:'siap'}</small></span></button>`;}).join('')}</div><div class="placement-list">${orders.map(o=>`<button data-remove="${o.token}" title="Ambil kembali token" aria-label="Ambil kembali token ${o.token} dari ${TERRITORIES[o.territory].name}"><b>${o.token}</b> ${TERRITORIES[o.territory].short} <span>×</span></button>`).join('')}</div>${this.notice?`<p class="placement-notice">${this.notice}</p>`:''}<div class="ability">${abilityIcon(this.active,ICONS[this.active])}<span>${FACTION_META[this.active].ability}</span></div>${this.offersHtml()}${this.pactHtml(true)}<small class="muted">Angka token hanya terlihat oleh kursi ini.</small>${this.action(remaining?'Siap · isi sisa acak →':'Kunci empat token →')}`;
     }
-    if(this.phase==='russia')return`${head}<h2>Satu kesempatan Konsorsium.</h2><p>Punggung token terlihat. Angkanya tetap rahasia.</p>${this.humans.includes('rusia')?`<p>Pilih dua wilayah token Konsorsium untuk menukar posisinya.</p><div class="swap-options">${this.plans.rusia.map(o=>`<button data-swap="${o.territory}" class="secondary ${this.swaps.includes(o.territory)?'chosen':''}" ${this.swapUsed?'disabled':''}>▣ ${o.territory+1}. ${TERRITORIES[o.territory].short}</button>`).join('')}</div><button id="swap-russia" class="secondary" ${this.swaps.length!==2||this.swapUsed?'disabled':''}>${this.swapUsed?'Pertukaran selesai ✓':'Tukar dua token'}</button>`:'<p class="event-note">Konsorsium (AI) telah memutuskan pertukaran dari posisi punggung token.</p>'}${this.action('Buka semua token →')}`;
+    if(this.phase==='russia')return`${head}<h2>Satu kesempatan Konsorsium</h2><p>Punggung token terlihat di peta. Siapa mengincar siapa?</p>${this.humans.includes('rusia')?`<p>Pilih dua wilayah token Konsorsium untuk menukar posisinya.</p><div class="swap-options">${this.plans.rusia.map(o=>`<button data-swap="${o.territory}" class="secondary ${this.swaps.includes(o.territory)?'chosen':''}" ${this.swapUsed?'disabled':''}>▣ ${o.territory+1}. ${TERRITORIES[o.territory].short}</button>`).join('')}</div><button id="swap-russia" class="secondary" ${this.swaps.length!==2||this.swapUsed?'disabled':''}>${this.swapUsed?'Pertukaran selesai ✓':'Tukar dua token'}</button>`:'<p class="event-note">Konsorsium (AI) telah memutuskan pertukaran dari posisi punggung token.</p>'}${this.action('Buka semua token →')}`;
     if(this.phase==='duel'){
-      const d=this.duels[this.duelIndex];return`${head}<h2>Duel ketepatan</h2><p>${territoryName(d.territory)}. Tekan sekali saat jarum dekat tengah.</p><div class="duel-track"><div class="target-zone"></div><div id="needle"></div></div><strong class="duel-clock"><span id="duel-time">5.0</span> detik</strong><div class="duel-buttons">${[d.a,d.b].map((f,i)=>`<button class="secondary" id="duel-${i}" ${!this.humans.includes(f)?'disabled':''} style="border-color:${COLORS[f]}">${factionName(f)}<br>${this.humans.includes(f)?i===0?'A / sisi kiri':'L / sisi kanan':'AI sudah mengunci'}</button>`).join('')}</div><p class="muted">Tanpa tekanan = meleset. Seri tepat: pemilik lama bertahan, atau undian bagi dua penyerang.</p>`;
+      const d=this.duels[this.duelIndex];return`${head}<h2>Duel ketepatan</h2><p>Rebutan <b>${territoryName(d.territory)}</b>. Tekan sekali saat jarum menunjuk tepat ke atas.</p><div class="duel-buttons">${[d.a,d.b].map((f,i)=>`<button class="secondary" id="duel-${i}" ${!this.humans.includes(f)?'disabled':''} style="border-color:${INK[f]}">${emblem(f,ICONS[f])}<b>${factionName(f)}</b>${this.humans.includes(f)?i===0?'A / sisi kiri':'L / sisi kanan':'AI sudah mengunci'}</button>`).join('')}</div><p class="muted">Tanpa tekanan = meleset. Seri tepat: pemilik lama bertahan, atau undian bagi dua penyerang.</p>`;
     }
     if(this.phase==='reveal'){
       const group=this.revealGroups[this.revealIndex]||[];
-      return`${head}<h2>${group.length>1?'Wilayah sepi':'Benturan di wilayah '+((group[0]?.territory??0)+1)}</h2><p class="muted">Bukaan ${this.revealIndex+1} / ${this.revealGroups.length} · hasil dihitung serentak</p><div class="battle-list">${group.map(b=>`<article class="battle"><strong>${territoryName(b.territory)}</strong><div class="battle-orders">${Object.entries(b.orders).map(([f,t])=>`<span style="color:${COLORS[f as Owner]}">${ICONS[f as Owner]} ${t===0?'Gertak':t}</span>`).join('')||'<span>Tanpa token</span>'}</div><small>${Object.entries(b.totals).map(([f,t])=>`${factionName(f as Owner)} ${t}`).join(' · ')}</small><p><b style="color:${COLORS[b.winner]}">${factionName(b.winner)}</b> ${b.winner===b.previousOwner?'bertahan':'merebut'}${b.duel?' lewat duel':''}.</p><small>${b.reason}</small></article>`).join('')}</div>${this.action(this.revealIndex+1===this.revealGroups.length?'Lihat skor ronde →':'Wilayah berikutnya →')}<button class="text-button" id="skip-reveal">Lewati semua bukaan</button>`;
+      return`${head}<h2>${group.length>1?'Wilayah tenang':'Rebutan '+(group[0]?TERRITORIES[group[0].territory].short:'')}</h2><div class="reveal-count"><span>Bukaan ${this.revealIndex+1} / ${this.revealGroups.length}</span><button class="text-button" id="skip-reveal">Lewati semua bukaan</button></div><div class="battle-list">${this.battlesHtml()}</div>${this.action(this.revealIndex+1===this.revealGroups.length?'Lihat skor ronde →':'Wilayah berikutnya →')}`;
     }
-    if(this.phase==='score')return`${head}<h2>Ronde ${this.result!.result.round} selesai.</h2><p class="goal-note">Indonesia menguasai <b>${indonesiaCount(this.state)} wilayah</b>. ${this.state.status==='finished'?'Lihat hasil akhir.':`${6-this.result!.result.round} ronde tersisa.`}</p><div class="round-log">${this.result!.result.messages.map(s=>`<p>${escape(s)}</p>`).join('')}${this.pacts.map(p=>`<p>Pakta ${factionName(p.a)} / ${factionName(p.b)}: <b>${p.choiceA} / ${p.choiceB}</b>.</p>`).join('')}</div>${this.action(this.state.status==='finished'?'Hasil akhir →':'Kabar ronde berikutnya →')}`;
+    if(this.phase==='score')return`${head}<h2>Ronde ${this.result!.result.round} selesai</h2><p class="goal-note">Indonesia menguasai <b>${indonesiaCount(this.state)} wilayah</b>. ${this.state.status==='finished'?'Lihat hasil akhir.':`${6-this.result!.result.round} ronde tersisa.`}</p>${this.pactReveal()}<div class="round-log">${this.result!.result.messages.filter(s=>!/^Pakta /.test(s)).map(s=>`<p>${escape(s)}</p>`).join('')}</div>${this.action(this.state.status==='finished'?'Hasil akhir →':'Kabar ronde berikutnya →')}`;
     const idWon=this.state.winners.includes('indonesia');
-    return`${head}<h2>${idWon?'Indonesia menang.':this.state.winners.map(factionName).join(' & ')+' menang!'}</h2><p>${idWon?'Semua pemain kalah: Indonesia memegang '+indonesiaCount(this.state)+' wilayah, melewati ambang 4.':'Indonesia tersisa '+indonesiaCount(this.state)+' wilayah. Gertak, Pakta, sektor, dan Malam Terakhir sudah dihitung.'}</p><div class="final-table">${scoreGame(this.state).sort((a,b)=>b.total-a.total).map(s=>`<div><b style="color:${COLORS[s.faction]}">${ICONS[s.faction]} ${factionName(s.faction)}</b><strong>${s.total}</strong><small>${s.territories} wilayah + ${s.sectorPoints} sektor + ${s.bluffPoints} Gertak + ${s.pactPoints} Pakta + ${s.lastNightPoints} Malam Terakhir</small></div>`).join('')}</div><button class="primary" id="play-again">Main lagi →</button><button class="secondary" id="export-state">Unduh state JSON</button><small class="slice-note">Tahap 2 selesai. Nilai keseruannya sebelum efek dan tampilan akhir dikerjakan.</small>`;
+    return`${head}<h2>${idWon?'Indonesia menang.':this.state.winners.map(factionName).join(' & ')+' menang!'}</h2><p>${idWon?'Semua pemain kalah: Indonesia memegang '+indonesiaCount(this.state)+' wilayah, dan batasnya '+(INDONESIA_WIN_THRESHOLD-1)+'.':'Indonesia tersisa '+indonesiaCount(this.state)+' wilayah. Gertak, Pakta, sektor, dan Malam Terakhir sudah dihitung.'}</p><div class="final-table">${scoreGame(this.state).sort((a,b)=>b.total-a.total).map(s=>`<div><b style="color:${INK[s.faction]}">${emblem(s.faction,ICONS[s.faction])} ${factionName(s.faction)}</b><strong>${s.total}</strong><small>${s.territories} wilayah + ${s.sectorPoints} sektor + ${s.bluffPoints} Gertak ${s.pactPoints<0?'−':'+'} ${Math.abs(s.pactPoints)} Pakta + ${s.lastNightPoints} Malam Terakhir</small></div>`).join('')}</div>${awards(this.state).length?`<div class="awards">${awards(this.state).map(a=>`<div><b>${a.icon}</b><span><strong>${a.title}</strong><small style="color:${INK[a.faction]}">${factionName(a.faction)} · ${a.detail}</small></span></div>`).join('')}</div>`:''}<button class="text-button" id="export-state">Unduh state JSON</button><div class="action-bar"><button class="primary" id="play-again">Main lagi →</button></div>`;
   }
-  private action(label:string){return`<button class="primary phase-action" id="advance">${label}</button>`;}
+  private action(label:string){return`<div class="action-bar"><button class="primary phase-action" id="advance">${label}</button></div>`;}
+  private miniature(t:Token){const url=this.board.miniature(t,COLORS[this.active]);return`<img class="mini" alt="" draggable="false" src="${url||'data:image/gif;base64,R0lGODlhAQABAAAAACH5BAEKAAEALAAAAAABAAEAAAICTAEAOw=='}">`;}
+  /** Each Pakta of the round as two cards that turn over. */
+  private pactReveal(){
+    return this.pacts.length?`<div class="pact-reveal">${this.pacts.map(p=>`<div>${([[p.a,p.choiceA,p.choiceB],[p.b,p.choiceB,p.choiceA]] as const).map(([f,c,other])=>`<figure class="${c}"><span class="flip">${picture('pakta-punggung','back')}${picture(c==='setia'?'pakta-setia':'pakta-khianat','front')}</span><figcaption style="color:${INK[f]}">${factionName(f)}<b>${c==='setia'?'Setia':'Khianat'} ${c==='setia'?other==='setia'?'+1':'0':other==='setia'?'+2':'−1'}</b></figcaption></figure>`).join('')}</div>`).join('')}</div>`:'';
+  }
+  /** The large card over the map: palace news, the duel dial, or the closing picture. It never blocks the map underneath. */
+  private renderStage(){
+    const card=document.querySelector<HTMLElement>('#stage-card')!,p=PRESIDENT_META[this.state.president];let kind='',html='';
+    if(!this.cover&&this.phase==='news'&&this.selectedLand===null){kind='news';html=`<article class="dispatch"><header>Kabar Istana</header>${portrait(p.name)}<strong>${p.name}<small>Presiden fiktif · ${p.title}</small></strong><blockquote>“${p.quote}”</blockquote></article>`;}
+    if(!this.cover&&this.phase==='duel'){kind='duel';html=`<div class="dial">${picture('piringan-duel','dial-face')}<i class="dial-zone"></i><i id="needle"></i><strong class="duel-clock"><span id="duel-time">5.0</span><small>detik</small></strong></div>`;}
+    if(this.phase==='finished'&&this.postcard){const lost=this.state.winners.includes('indonesia');kind='ending';html=`<article class="postcard">${picture(lost?'hasil-indonesia-menang':'hasil-pemain-menang','postcard-art')}<h3>${lost?'Nusantara bertahan':this.state.winners.map(factionName).join(' & ')+' berjaya'}</h3><button class="secondary" id="hide-postcard">Lihat peta akhir</button></article>`;}
+    if(card.dataset.kind===kind&&kind!=='duel'&&card.dataset.round===String(this.state.round))return;
+    card.dataset.kind=kind;card.dataset.round=String(this.state.round);card.className=kind;card.innerHTML=html;
+    card.querySelector('#hide-postcard')?.addEventListener('click',()=>{this.postcard=false;this.renderStage();});
+  }
   private landInfo(){
     if(this.selectedLand===null)return'';
     const t=TERRITORIES[this.selectedLand],owner=this.state.lands[this.selectedLand].owner;
     const routes=SEA_ROUTES.filter(r=>r.links.some(([a,b])=>a===t.id||b===t.id));
-    return`<section class="land-info" aria-label="Detail wilayah"><div class="eyebrow">${t.id===10?'PUSAT PEREBUTAN':`WILAYAH ${String(t.id+1).padStart(2,'0')}`}</div><strong>${t.name}</strong><p>${t.sector} · <b>${t.resource}</b>${t.port?' · ⚓ Pelabuhan':''}</p><small>${factionName(owner)} · ${t.neighbors.length} sambungan</small><p class="neighbor-list">${t.neighbors.map(id=>TERRITORIES[id].short).join(' · ')}</p>${routes.length?`<small class="route-names">${routes.map(r=>r.name).join(' / ')}</small>`:''}</section>`;
+    return`<section class="land-info" aria-label="Detail wilayah"><div class="eyebrow">${t.id===10?'Pusat perebutan':`Wilayah ${String(t.id+1).padStart(2,'0')}`}</div><strong>${t.name}</strong><p>${t.sector} · ${mapIcon(t.resource)} <b>${t.resource}</b>${t.port?` · ${mapIcon('pelabuhan','⚓')} Pelabuhan`:''}</p><small>${factionName(owner)} · ${t.neighbors.length} sambungan · bertahan +${defenseBonus(this.state,t.id)}</small>${this.threats(t.id)}<p class="neighbor-list">${t.neighbors.map(id=>TERRITORIES[id].short).join(' · ')}</p>${routes.length?`<small class="route-names">${routes.map(r=>r.name).join(' / ')}</small>`:''}</section>`;
   }
+  private threats(id:number){const list=FACTIONS.filter(f=>f!==this.state.lands[id].owner&&legalTerritories(this.state,f).includes(id));return list.length?`<small class="threats">Dalam jangkauan: ${list.map(f=>`<b style="color:${INK[f]}">${ICONS[f]} ${factionName(f)}</b>`).join(', ')}</small>`:'';}
   private offersHtml(){return this.offers.map((o,i)=>o.to===this.active?`<div class="incoming"><strong>${factionName(o.from)} menawarkan Pakta.</strong><div><button data-offer="${i}" data-accept="yes">Terima</button><button data-offer="${i}" data-accept="no">Tolak</button></div></div>`:'').join('');}
   private pactHtml(choices:boolean){
     const pact=this.pacts.find(p=>p.a===this.active||p.b===this.active);
-    return`<div class="pact-info"><strong>${pact?`Pakta dengan ${factionName(pact.a===this.active?pact.b:pact.a)}`:'Belum terikat Pakta'}</strong>${choices?`<p>Sikap rahasia jika Pakta terbentuk:</p><div class="pact-choice"><label><input type="radio" name="loyalty" value="setia" ${this.choices[this.active]==='setia'?'checked':''}> Setia</label><label><input type="radio" name="loyalty" value="khianat" ${this.choices[this.active]==='khianat'?'checked':''}> Khianat</label></div>`:'<small>Setia/Setia +1 masing-masing. Pengkhianat +2. Keduanya Khianat −1.</small>'}</div>`;
+    return`<div class="pact-info ${pact?'bound':''}"><strong>${pact?picture('ikon-pakta','pact-icon'):''}${pact?`Pakta dengan ${factionName(pact.a===this.active?pact.b:pact.a)}`:'Belum terikat Pakta'}</strong>${choices?`<p>${pact?'Sikap rahasia Anda:':'Sikap rahasia jika Pakta terbentuk:'}</p><div class="pact-choice"><label><input type="radio" name="loyalty" value="setia" ${this.choices[this.active]==='setia'?'checked':''}>${picture('pakta-setia','pact-card')}<span>Setia</span></label><label><input type="radio" name="loyalty" value="khianat" ${this.choices[this.active]==='khianat'?'checked':''}>${picture('pakta-khianat','pact-card')}<span>Khianat</span></label></div>`:'<small>Setia/Setia +1 masing-masing. Pengkhianat +2. Keduanya Khianat −1.</small>'}</div>`;
   }
   private wirePanel(){
     document.querySelector('#advance')?.addEventListener('click',()=>this.advance());
+    document.querySelectorAll<HTMLButtonElement>('[data-reply]').forEach(el=>el.addEventListener('click',()=>this.answerProposal(Number(el.dataset.reply),el.dataset.yes==='1')));
+    const aim=()=>{if(this.deal.kind!=='pakta'&&!this.suggested(this.deal.kind,this.deal.target).includes(this.deal.land))this.deal.land=this.suggested(this.deal.kind,this.deal.target)[0]??this.deal.land;this.sfx.play('tap');this.render();};
+    document.querySelectorAll<HTMLButtonElement>('[data-target]').forEach(el=>el.addEventListener('click',()=>{this.deal.target=el.dataset.target as Faction;aim();}));
+    document.querySelectorAll<HTMLButtonElement>('[data-kind]').forEach(el=>el.addEventListener('click',()=>{this.deal.kind=el.dataset.kind as Deal;aim();}));
+    document.querySelector<HTMLSelectElement>('#nego-land')?.addEventListener('change',e=>{this.deal.land=Number((e.target as HTMLSelectElement).value);});
     document.querySelector('#send-message')?.addEventListener('click',()=>this.sendMessage());
     document.querySelector('#skip-reveal')?.addEventListener('click',()=>this.showScore());
     document.querySelector('#play-again')?.addEventListener('click',()=>{this.lastSeed++;this.state=createGame(this.lastSeed);this.menu();});
@@ -274,11 +447,17 @@ class GeoGame {
     document.querySelectorAll<HTMLButtonElement>('[data-token]').forEach(el=>{
       el.addEventListener('click',()=>{this.selectedToken=Number(el.dataset.token) as Token;this.render();});
       el.addEventListener('pointerdown',e=>{
-        if(e.button!==0)return;const token=Number(el.dataset.token) as Token;const sx=e.clientX,sy=e.clientY;let moved=false;
+        if(e.button!==0)return;const token=Number(el.dataset.token) as Token;const sx=e.clientX,sy=e.clientY;let moved=false,ghost:HTMLElement|null=null,over:HTMLElement|null=null;
         el.setPointerCapture(e.pointerId);
-        const move=(event:PointerEvent)=>{if(Math.hypot(event.clientX-sx,event.clientY-sy)>8){moved=true;el.classList.add('dragging');}};
-        const clean=()=>{el.removeEventListener('pointermove',move);el.removeEventListener('pointerup',up);el.removeEventListener('pointercancel',cancel);el.removeEventListener('lostpointercapture',cancel);el.classList.remove('dragging');};
-        const up=(event:PointerEvent)=>{clean();if(moved){const id=this.board.regionAt(event.clientX,event.clientY);if(id!==null)this.place(token,id);}};
+        const move=(event:PointerEvent)=>{if(Math.hypot(event.clientX-sx,event.clientY-sy)>8){moved=true;el.classList.add('dragging');}
+          if(!moved)return;
+          if(!ghost){ghost=document.createElement('div');ghost.className='drag-ghost';ghost.style.setProperty('--token',COLORS[this.active]);ghost.textContent=token===0?'🎈':String(token);document.body.append(ghost);this.selectedToken=token;this.updateBoard();}
+          ghost.style.transform=`translate(${event.clientX}px,${event.clientY}px)`;
+          const id=this.board.regionAt(event.clientX,event.clientY),label=id===null?null:this.board.labels[id];
+          if(label!==over){over?.classList.remove('drop-target');over=label;if(label?.classList.contains('legal'))label.classList.add('drop-target');}
+        };
+        const clean=()=>{el.removeEventListener('pointermove',move);el.removeEventListener('pointerup',up);el.removeEventListener('pointercancel',cancel);el.removeEventListener('lostpointercapture',cancel);el.classList.remove('dragging');ghost?.remove();ghost=null;over?.classList.remove('drop-target');};
+        const up=(event:PointerEvent)=>{clean();if(moved){const id=this.board.regionAt(event.clientX,event.clientY);if(id!==null)this.place(token,id);else{this.selectedToken=token;this.render();}}};
         const cancel=()=>clean();el.addEventListener('pointermove',move);el.addEventListener('pointerup',up);el.addEventListener('pointercancel',cancel);el.addEventListener('lostpointercapture',cancel);
       });
     });
@@ -287,18 +466,23 @@ class GeoGame {
     for(const side of [0,1] as const)document.querySelector(`#duel-${side}`)?.addEventListener('click',()=>this.hit(side));
   }
   private updateBoard(){
-    const details:Record<number,string>={};
+    const details:Record<number,string>={},pieces:Piece[]=[];
+    const backs=()=>{for(const f of FACTIONS)for(const o of this.plans[f])pieces.push({territory:o.territory,owner:f,token:null});for(const o of generateIndonesiaOrders(this.state))pieces.push({territory:o.territory,owner:'indonesia',token:null});};
     if(!this.cover){
+      if(this.phase==='place')for(const o of this.plans[this.active])pieces.push({territory:o.territory,owner:this.active,token:o.token});
+      if(this.phase==='russia')backs();
       if(this.phase==='place')for(const o of this.plans[this.active])details[o.territory]=`${ICONS[this.active]} ${o.token===0?'? Gertak':`Token ${o.token}`}`;
       if(this.phase==='russia')for(const t of TERRITORIES){const backs:Owner[]=FACTIONS.filter(f=>this.plans[f].some(o=>o.territory===t.id));if(generateIndonesiaOrders(this.state).some(o=>o.territory===t.id))backs.push('indonesia');if(backs.length)details[t.id]=backs.map(f=>`${ICONS[f]}▣`).join(' ');}
-      if(this.phase==='reveal'&&this.result){for(const group of this.revealGroups.slice(0,this.revealIndex+1))for(const b of group)details[b.territory]=`${ICONS[b.winner]} ${factionName(b.winner)}`;}
+      if(this.phase==='reveal'&&this.result){backs();const waiting=new Set(this.revealGroups.slice(this.revealIndex+1).flat().map(b=>b.territory));pieces.splice(0,pieces.length,...pieces.filter(p=>waiting.has(p.territory)));
+        for(const group of this.revealGroups.slice(0,this.revealIndex+(this.stage===2?1:0)))for(const b of group)details[b.territory]=`${ICONS[b.winner]} ${factionName(b.winner)}`;}
     }
-    this.board.update(this.state,this.legalForSelected(),this.cover?null:this.selectedLand,details);
+    this.board.setPieces(pieces,!this.reduced);this.board.setNight(this.phase!=='menu'&&(this.state.round===6||this.state.status==='finished'));
+    this.board.update(this.shown(),this.legalForSelected(),this.cover?null:this.selectedLand,details);
   }
   private showRules(){
     const host=document.createElement('div');host.className='screen-overlay help-overlay';
     const wasPaused=this.paused,duelElapsed=performance.now()-this.duelStart;this.paused=true;
-    host.innerHTML=`<section class="help-sheet"><div class="eyebrow">PANDUAN SINGKAT · TAHAP 2</div><h2>Berani percaya?</h2><ol><li><b>Tujuan bersama:</b> turunkan Indonesia di bawah 4 wilayah pada akhir ronde 6. Jika gagal, semua pemain kalah.</li><li><b>Setiap ronde:</b> kabar presiden → negosiasi → token → tukar Konsorsium → buka → skor. Tombol utama mempercepat fase. Timer dapat dimatikan.</li><li><b>Empat token:</b> 3, 2, 1, dan Gertak 0. Pilih token lalu wilayah menyala, atau seret. Satu token per pemain per wilayah. Klik catatan token untuk mengambilnya kembali.</li><li><b>Jangkauan:</b> wilayah sendiri dan tetangga. Kurang dari empat tempat? Jarak 2 dibuka. Tanpa wilayah? Bebas di mana pun. Koalisi Utara boleh satu token jauh.</li><li><b>Pertempuran:</b> token + pertahanan pemilik (biasanya 1). Token Indonesia: biasanya 3,3,2,1; Pragmatis 3,3,2,2; Koalisi Rapuh 3,3,3,2. Penyesuaian keseimbangan: Nasionalis merebut wilayah hanya pada ronde 3 dan 6. Semua hasil memakai papan awal ronde. Perlawanan menang seri berdua melawan Indonesia; seri dua pemain lain diduelkan. Seri lain mempertahankan pemilik lama.</li><li><b>Gertak:</b> setiap token 3 lawan pemain yang bertemu token 0 Anda memberi Anda 1 poin, termasuk bila token 3 Pragmatis bernilai 4.</li><li><b>Pakta:</b> harus disetujui kedua pihak, maksimal satu. Setia/Setia +1 masing-masing; Khianat/Setia +2 untuk pengkhianat; Khianat/Khianat −1 masing-masing.</li><li><b>Peta Nusantara:</b> 18 wilayah dalam Barat, Tengah, dan Timur. Tiap sektor mempunyai dua label Logistik, dua Dana, dan dua Intel. Label tidak dikumpulkan atau dibelanjakan. Enam pelabuhan juga penanda peta; Koalisi Selatan tetap mendapat bonus +2 hanya di wilayah awal NTT. Sulawesi Selatan menghubungkan enam wilayah. Garis emas putus-putus menandai Selat Malaka, Selat Sunda, Selat Makassar, dan Laut Banda; pilih wilayah untuk melihat semua sambungannya.</li><li><b>Skor akhir:</b> 1 per wilayah, +2 untuk mayoritas tunggal tiap sektor (Indonesia ikut bersaing), ditambah Gertak dan Pakta. Wilayah direbut ronde 6 mendapat +1 lagi. Seri: jumlah wilayah, Gertak, lalu menang bersama.</li><li><b>Duel:</b> tombol A dan L atau dua tombol di layar. Tekan sekali dekat tengah dalam 5 detik. Opsi otomatis memakai undian ber-seed.</li><li><b>Satu perangkat:</b> serahkan layar hanya setelah penutup muncul. Jangan melihat pilihan pemain lain. AI hanya memakai informasi publik.</li></ol><p class="muted">Semua presiden fiktif. Aceh dan Papua memakai aturan wilayah yang sama; tidak ada kartu peristiwa konflik nyata. Prototipe belum memuat tutorial interaktif, audio, dan efek pertempuran.</p><button class="primary" id="close-help">Mengerti, kembali →</button></section>`;
+    host.innerHTML=`<section class="help-sheet"><div class="eyebrow">Panduan singkat</div><h2>Berani percaya?</h2><ol><li><b>Tujuan bersama:</b> turunkan Indonesia menjadi ${INDONESIA_WIN_THRESHOLD-1} wilayah atau kurang pada akhir ronde 6. Jika gagal, semua pemain kalah.</li><li><b>Setiap ronde:</b> kabar presiden → negosiasi → token → tukar Konsorsium → buka → skor. Tombol utama mempercepat fase. Timer dapat dimatikan.</li><li><b>Empat token:</b> 3, 2, 1, dan Gertak 0. Pilih token lalu wilayah menyala, atau seret. Satu token per pemain per wilayah. Klik catatan token untuk mengambilnya kembali.</li><li><b>Jangkauan:</b> wilayah sendiri dan tetangga. Kurang dari empat tempat? Jarak 2 dibuka. Tanpa wilayah? Bebas di mana pun. Koalisi Utara boleh satu token jauh.</li><li><b>Kemampuan faksi:</b><ul class="ability-list">${FACTIONS.map(f=>`<li>${abilityIcon(f,ICONS[f])}<span><b>${factionName(f)}.</b> ${FACTION_META[f].ability}</span></li>`).join('')}</ul></li><li><b>Pertempuran:</b> token + pertahanan pemilik (biasanya 1). Token Indonesia: biasanya 3,3,2,1; Pragmatis 3,3,2,2; Koalisi Rapuh 3,3,3,2,2. Penyesuaian keseimbangan: Nasionalis merebut wilayah hanya pada ronde 3 dan 6. Semua hasil memakai papan awal ronde. Perlawanan menang seri berdua melawan Indonesia; seri dua pemain lain diduelkan. Seri lain mempertahankan pemilik lama.</li><li><b>Gertak:</b> setiap token 3 lawan pemain yang bertemu token 0 Anda memberi Anda 1 poin, termasuk bila token 3 Pragmatis bernilai 4.</li><li><b>Pakta:</b> harus disetujui kedua pihak, maksimal satu. AI bisa mendatangi Anda lebih dulu, dan mengingat siapa yang ingkar. Setia/Setia +1 masing-masing; Khianat/Setia +2 untuk pengkhianat; Khianat/Khianat −1 masing-masing.</li><li><b>Peta Nusantara:</b> 18 wilayah dalam Barat, Tengah, dan Timur. Tiap sektor mempunyai dua label Logistik, dua Dana, dan dua Intel. Label tidak dikumpulkan atau dibelanjakan. Enam pelabuhan juga penanda peta; Koalisi Selatan tetap mendapat bonus +2 hanya di wilayah awal NTT. Sulawesi Selatan menghubungkan enam wilayah. Garis emas putus-putus menandai Selat Malaka, Selat Sunda, Selat Makassar, dan Laut Banda; pilih wilayah untuk melihat semua sambungannya.</li><li><b>Skor akhir:</b> 1 per wilayah, +2 untuk mayoritas tunggal tiap sektor (Indonesia ikut bersaing), ditambah Gertak dan Pakta. Wilayah direbut ronde 6 mendapat +1 lagi. Seri: jumlah wilayah, Gertak, lalu menang bersama.</li><li><b>Duel:</b> tombol A dan L atau dua tombol di layar. Tekan sekali dekat tengah dalam 5 detik. Opsi otomatis memakai undian ber-seed.</li><li><b>Satu perangkat:</b> serahkan layar hanya setelah penutup muncul. Jangan melihat pilihan pemain lain. AI hanya memakai informasi publik.</li></ol><p class="muted">Semua presiden fiktif. Aceh dan Papua memakai aturan wilayah yang sama; tidak ada kartu peristiwa konflik nyata.</p><div class="action-bar"><button class="primary" id="close-help">Mengerti, kembali →</button></div></section>`;
     document.body.append(host);host.querySelector('#close-help')!.addEventListener('click',()=>{host.remove();this.paused=wasPaused;this.deadline=performance.now()+this.clock*1000;if(this.phase==='duel')this.duelStart=performance.now()-duelElapsed;});
   }
 }

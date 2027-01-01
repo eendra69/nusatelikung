@@ -14,6 +14,8 @@ export interface Battle { territory: number; previousOwner: Owner; winner: Owner
 export interface Score { faction: Faction; total: number; territories: number; sectorPoints: number; bluffPoints: number; pactPoints: number; lastNightPoints: number }
 export interface RoundResult { round: number; battles: Battle[]; pacts: Pact[]; messages: string[]; scores: Score[]; indonesiaCount: number }
 export interface GameState { version: 2; scenario: 'nusantara-18'; seed: number; rng: number; round: number; president: President; strongest: Faction | null; favored: Faction | null; lands: Land[]; players: Player[]; history: RoundResult[]; status: 'playing' | 'finished'; winners: Owner[]; negotiations?: Negotiation[] }
+/** An AI-initiated approach waiting for a one-tap reply. */
+export interface Proposal { from: Faction; to: Faction; kind: 'pakta'|'janji'|'ajak'|'ancam'; territory: number; offered?: number }
 export interface Observation { faction: Faction; state: GameState }
 export interface Negotiation { round: number; from: Faction; to: Faction; kind: 'janji' | 'ancam' | 'ajak'; territory: number; accepted: boolean }
 export type DuelResolver = (a: Faction, b: Faction, territory: number, previousOwner: Owner) => Faction;

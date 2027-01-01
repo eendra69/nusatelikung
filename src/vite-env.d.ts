@@ -40,5 +40,6 @@ interface ThreeGameTestHooks {
 
 interface Window {
   __THREE_GAME_DIAGNOSTICS__?: ThreeGameDiagnostics;
+  __NUSA_PROJECT__?: (lon: number, lat: number) => { x: number; y: number };
   __THREE_GAME_TEST_HOOKS__?: ThreeGameTestHooks;
 }
