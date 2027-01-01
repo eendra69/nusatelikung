@@ -1,0 +1,10 @@
+{
+  "version": 1,
+  "runId": "nusantara-18-map-1",
+  "captures": [
+    { "mode": "desktop", "state": "active-play", "report": "artifacts/nusantara-18-map-1/desktop-active-play.json" },
+    { "mode": "mobile", "state": "active-play", "report": "artifacts/nusantara-18-map-1/mobile-active-play.json" },
+    { "mode": "desktop", "state": "hub-inspection", "report": "artifacts/nusantara-18-map-1/desktop-hub-inspection.json" },
+    { "mode": "mobile", "state": "hub-inspection", "report": "artifacts/nusantara-18-map-1/mobile-hub-inspection.json" }
+  ]
+}

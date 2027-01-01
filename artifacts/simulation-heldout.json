@@ -1,0 +1,117 @@
+{
+  "version": 1,
+  "gamesPerPresident": 1000,
+  "totalGames": 5000,
+  "totalIndonesia": 1605,
+  "indonesiaPercent": 32.1,
+  "factionPercent": {
+    "as": 22.253313696612665,
+    "china": 21.472754050073636,
+    "rusia": 32.4300441826215,
+    "aus": 23.843888070692195
+  },
+  "elapsedSeconds": 19.241575700000002,
+  "rows": [
+    {
+      "president": "bebas-aktif",
+      "games": 1000,
+      "indonesiaWins": 278,
+      "indonesiaPercent": 27.8,
+      "sharedPlayerWins": 12,
+      "factionWins": {
+        "as": 170.5,
+        "china": 142.5,
+        "rusia": 231,
+        "aus": 178
+      },
+      "factionPercent": {
+        "as": 23.614958448753463,
+        "china": 19.736842105263158,
+        "rusia": 31.994459833795013,
+        "aus": 24.653739612188367
+      }
+    },
+    {
+      "president": "nasionalis",
+      "games": 1000,
+      "indonesiaWins": 440,
+      "indonesiaPercent": 44,
+      "sharedPlayerWins": 5,
+      "factionWins": {
+        "as": 130.5,
+        "china": 119.5,
+        "rusia": 187.5,
+        "aus": 122.5
+      },
+      "factionPercent": {
+        "as": 23.303571428571427,
+        "china": 21.339285714285715,
+        "rusia": 33.482142857142854,
+        "aus": 21.875
+      }
+    },
+    {
+      "president": "pragmatis",
+      "games": 1000,
+      "indonesiaWins": 307,
+      "indonesiaPercent": 30.7,
+      "sharedPlayerWins": 8,
+      "factionWins": {
+        "as": 171,
+        "china": 145.5,
+        "rusia": 219,
+        "aus": 157.5
+      },
+      "factionPercent": {
+        "as": 24.675324675324674,
+        "china": 20.995670995670995,
+        "rusia": 31.6017316017316,
+        "aus": 22.727272727272727
+      }
+    },
+    {
+      "president": "populis",
+      "games": 1000,
+      "indonesiaWins": 277,
+      "indonesiaPercent": 27.7,
+      "sharedPlayerWins": 7,
+      "factionWins": {
+        "as": 143.5,
+        "china": 143,
+        "rusia": 251,
+        "aus": 185.5
+      },
+      "factionPercent": {
+        "as": 19.847856154910097,
+        "china": 19.778699861687414,
+        "rusia": 34.716459197786996,
+        "aus": 25.656984785615492
+      }
+    },
+    {
+      "president": "koalisi-rapuh",
+      "games": 1000,
+      "indonesiaWins": 303,
+      "indonesiaPercent": 30.3,
+      "sharedPlayerWins": 6,
+      "factionWins": {
+        "as": 140,
+        "china": 178.5,
+        "rusia": 212.5,
+        "aus": 166
+      },
+      "factionPercent": {
+        "as": 20.086083213773314,
+        "china": 25.609756097560975,
+        "rusia": 30.48780487804878,
+        "aus": 23.81635581061693
+      }
+    }
+  ],
+  "method": "AI public-state only; plans/duels/pacts all seeded. Shared winners split one win equally. Seeds 700000..700999",
+  "ruleChanges": [
+    "Nasionalis: captures only on rounds 3 and 6 instead of every round.",
+    "Pragmatis: Indonesia tokens 3,3,2,2 instead of 3,3,2,1.",
+    "Koalisi Rapuh: Indonesia tokens 3,3,3,2 instead of 3,3,2,1."
+  ]
+}

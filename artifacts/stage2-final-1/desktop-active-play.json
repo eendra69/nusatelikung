@@ -1,0 +1,51 @@
+{
+  "url": "http://127.0.0.1:4188/?qa=1",
+  "mode": "desktop",
+  "state": "active-play",
+  "requestedState": "active-play",
+  "appliedState": "active-play",
+  "runId": "stage2-final-1",
+  "seed": 42,
+  "screenshotPath": "artifacts/stage2-final-1/desktop-active-play.png",
+  "gpu": {
+    "renderer": "ANGLE (NVIDIA, NVIDIA GeForce RTX 3050 Ti Laptop GPU (0x000025E0) Direct3D11 vs_5_0 ps_5_0, D3D11)",
+    "vendor": "Google Inc. (NVIDIA)",
+    "softwareRendered": false
+  },
+  "result": {
+    "ok": true,
+    "reason": "nonblank",
+    "rect": {
+      "x": 0,
+      "y": 132,
+      "width": 1102,
+      "height": 680
+    },
+    "drawingBuffer": {
+      "width": 1102,
+      "height": 680
+    },
+    "alphaPixels": 4118,
+    "variance": 237,
+    "colorBuckets": 100,
+    "metrics": {
+      "colorBuckets": 154,
+      "colorEntropyBits": 1.34,
+      "edgeDensity": 0.094,
+      "luminance": {
+        "mean": 77.6,
+        "p5": 55.1,
+        "p95": 111.3,
+        "contrast": 56.2
+      },
+      "dominantColorShare": 0.84,
+      "nonBackgroundShare": 0.16
+    },
+    "renderBudget": null,
+    "diagnostics": null
+  },
+  "consoleErrors": [],
+  "pageErrors": [],
+  "consoleErrorCount": 0,
+  "pageErrorCount": 0
+}

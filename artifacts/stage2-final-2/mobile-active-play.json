@@ -1,0 +1,108 @@
+{
+  "url": "http://127.0.0.1:4188/?qa=1",
+  "mode": "mobile",
+  "state": "active-play",
+  "requestedState": "active-play",
+  "appliedState": "active-play",
+  "runId": "stage2-final-2",
+  "seed": 42,
+  "screenshotPath": "artifacts/stage2-final-2/mobile-active-play.png",
+  "gpu": {
+    "renderer": "ANGLE (NVIDIA, NVIDIA GeForce RTX 3050 Ti Laptop GPU (0x000025E0) Direct3D11 vs_5_0 ps_5_0, D3D11)",
+    "vendor": "Google Inc. (NVIDIA)",
+    "softwareRendered": false
+  },
+  "result": {
+    "ok": true,
+    "reason": "nonblank",
+    "rect": {
+      "x": 0,
+      "y": 88,
+      "width": 597,
+      "height": 244
+    },
+    "drawingBuffer": {
+      "width": 597,
+      "height": 244
+    },
+    "alphaPixels": 4162,
+    "variance": 230,
+    "colorBuckets": 86,
+    "metrics": {
+      "colorBuckets": 169,
+      "colorEntropyBits": 1.92,
+      "edgeDensity": 0.1,
+      "luminance": {
+        "mean": 74.5,
+        "p5": 45.8,
+        "p95": 92.7,
+        "contrast": 46.8
+      },
+      "dominantColorShare": 0.708,
+      "nonBackgroundShare": 0.292
+    },
+    "renderBudget": {
+      "tier": "mobile",
+      "note": "starting-point budget; adjust per game and document overrides",
+      "rows": [
+        {
+          "metric": "calls",
+          "actual": 26,
+          "limit": 150,
+          "ok": true
+        },
+        {
+          "metric": "triangles",
+          "actual": 666,
+          "limit": 300000,
+          "ok": true
+        },
+        {
+          "metric": "geometries",
+          "actual": 26,
+          "limit": 200,
+          "ok": true
+        },
+        {
+          "metric": "textures",
+          "actual": 1,
+          "limit": 40,
+          "ok": true
+        }
+      ],
+      "withinBudget": true
+    },
+    "diagnostics": {
+      "frame": 60,
+      "elapsed": 0.9203999999761582,
+      "score": 1,
+      "targetScore": 6,
+      "complete": false,
+      "player": {
+        "position": {
+          "x": 0,
+          "y": 0,
+          "z": 0
+        },
+        "speed": 0
+      },
+      "renderer": {
+        "calls": 26,
+        "triangles": 666,
+        "geometries": 26,
+        "textures": 1
+      },
+      "canvas": {
+        "clientWidth": 597,
+        "clientHeight": 244,
+        "width": 597,
+        "height": 244,
+        "dpr": 1
+      }
+    }
+  },
+  "consoleErrors": [],
+  "pageErrors": [],
+  "consoleErrorCount": 0,
+  "pageErrorCount": 0
+}

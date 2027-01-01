@@ -1,0 +1,110 @@
+import { FACTIONS } from './types';
+import type { Faction, GameState, Observation, Order, Owner, Pact, Token } from './types';
+import { FACTION_META, TERRITORIES } from './data';
+import { completePlan, defenseBonus, indonesiaCount, legalTerritories, swapRussia, TOKENS } from './engine';
+import { derivedSeed, RNG } from './rng';
+
+/** A deep public snapshot. There are no hidden plans/choices in GameState. */
+export function observe(state:GameState,faction:Faction):Observation { return {faction,state:JSON.parse(JSON.stringify(state)) as GameState}; }
+
+export function choosePlan(observation:Observation,seed=derivedSeed(observation.state.seed,observation.state.round,FACTIONS.indexOf(observation.faction)+1)):Order[] {
+  const {state,faction}=observation,rng=new RNG(seed),allowed=legalTerritories(state,faction),chosen:Order[]=[];
+  const own=state.lands.filter(l=>l.owner===faction).length;
+  const reach=Object.fromEntries(FACTIONS.map(f=>[f,legalTerritories(state,f)])) as Record<Faction,number[]>;
+  const idThreat=indonesiaCount(state)>=4;
+  const negotiations=(state.negotiations??[]).filter(n=>n.round===state.round);
+  // A separate stream leaves existing no-negotiation replays unchanged. Promises
+  // are soft incentives, so AI can lie without turning promises into a rule ban.
+  const negotiationRng=new RNG(derivedSeed(seed,state.round,73));
+  const safePromises=new Set(negotiations.filter(n=>n.kind==='janji'&&n.from===faction&&n.accepted&&negotiationRng.next()<0.78).map(n=>n.territory));
+  const acceptedInvites=new Set(negotiations.filter(n=>n.kind==='ajak'&&n.to===faction&&n.accepted&&negotiationRng.next()<0.75).map(n=>n.territory));
+  const threats=new Set(negotiations.filter(n=>n.kind==='ancam'&&n.to===faction).map(n=>n.territory));
+  const opponentPressure=(territory:number)=>FACTIONS.filter(f=>f!==faction&&reach[f].includes(territory)).length;
+  const sectorValue=(territory:number)=>{
+    const sector=TERRITORIES[territory].sector;
+    const counts=FACTIONS.map(f=>state.lands.filter(l=>l.owner===f&&TERRITORIES[l.id].sector===sector).length);
+    return counts[FACTIONS.indexOf(faction)]>=Math.max(...counts)-1?0.45:0;
+  };
+  for(const token of TOKENS){
+    const remoteUsed=chosen.some(o=>!allowed.includes(o.territory));
+    const candidates=TERRITORIES.filter(t=>!chosen.some(o=>o.territory===t.id)&&(allowed.includes(t.id)||(faction==='as'&&!remoteUsed)));
+    const ratings=candidates.map(t=>{
+      const land=state.lands[t.id],defense=defenseBonus(state,t.id),pressure=opponentPressure(t.id);
+      const power=token+(token===3&&state.favored===faction?1:0);
+      let value=0;
+      if(token===0){
+        // Bluff at accessible frontiers and past publicly revealed token-3 sites.
+        value=pressure*0.3+(land.owner!=='indonesia'&&land.owner!==faction?0.15:0);
+        const history=state.history.at(-1)?.battles.find(b=>b.territory===t.id);
+        if(history&&FACTIONS.some(f=>f!==faction&&history.orders[f]===3))value+=0.25;
+      }else if(land.owner===faction){
+        const adjacentID=t.neighbors.some(n=>state.lands[n].owner==='indonesia');
+        value=(adjacentID?0.5:0.1)+pressure*0.12+(own===1?0.2:0)-power*0.13;
+        if(power===1)value+=0.4;
+      }else{
+        const isID=land.owner==='indonesia';
+        const chinaTie=faction==='china'&&isID;
+        const baseCapture=power>defense?1:power===defense?(chinaTie?0.8:isID?0.05:0.5):0.01;
+        value=baseCapture*(isID?(idThreat?2.05:1.5):1.55)+sectorValue(t.id);
+        if(isID&&power>defense)value+=(power>=3?0.35:0.05);
+        value-=pressure*(token===3?0.1:0.17);
+        if(land.owner===state.strongest&&land.owner!==faction)value+=baseCapture*1.25;
+        if(state.president==='bebas-aktif'&&state.strongest===faction&&isID)value-=0.35;
+        if(state.round===6)value+=baseCapture*0.65;
+        // Fragile enemies and a credible public grudge make retaliation plausible.
+        if(!isID){const trust=state.players.find(p=>p.id===faction)!.trust[land.owner as Faction];value-=trust*0.045;}
+      }
+      if(token>0&&safePromises.has(t.id))value-=10;
+      if(token>0&&acceptedInvites.has(t.id)&&land.owner==='indonesia')value+=1.3*power/3;
+      if(token>0&&threats.has(t.id)&&land.owner===faction)value+=1.1;
+      // Stochastic choice keeps AI readable, fallible, and factions from identical plans.
+      return {territory:t.id,value:value+rng.next()*0.9};
+    }).sort((a,b)=>b.value-a.value);
+    chosen.push({territory:ratings[0].territory,token:token as Token});
+  }
+  return completePlan(state,faction,chosen,seed);
+}
+
+export function choosePacts(state:GameState,seed=derivedSeed(state.seed,state.round,91)):Pact[] {
+  const rng=new RNG(seed),available=rng.shuffle(FACTIONS),pacts:Pact[]=[];
+  while(available.length>=2){
+    const a=available.pop()!,b=available.pop()!,pa=state.players.find(p=>p.id===a)!,pb=state.players.find(p=>p.id===b)!;
+    const acceptA=0.72+pa.trust[b]*0.08,acceptB=0.72+pb.trust[a]*0.08;
+    if(rng.next()<acceptA&&rng.next()<acceptB){
+      const betray=(trust:number)=>rng.next()<(trust<0?0.58:0.24);
+      pacts.push({a,b,choiceA:betray(pa.trust[b])?'khianat':'setia',choiceB:betray(pb.trust[a])?'khianat':'setia'});
+    }
+  }
+  return pacts;
+}
+
+/** Russia sees token backs only; no opponent token values enter this interface. */
+export function chooseRussiaSwap(observation:Observation,orders:Order[],backs:{faction:Owner;territory:number}[]):Order[] {
+  if(observation.faction!=='rusia')return orders.map(o=>({...o}));
+  const {state}=observation;
+  const value=(plan:Order[])=>plan.reduce((sum,o)=>{
+    const land=state.lands[o.territory],others=backs.filter(b=>b.territory===o.territory&&b.faction!=='rusia');
+    if(o.token===0)return sum+others.filter(b=>b.faction!=='indonesia').length*0.3;
+    const defense=defenseBonus(state,o.territory),power=o.token+(land.owner==='rusia'?defense:0);
+    const rival=Math.max(land.owner!=='rusia'?defense:0,...others.map(b=>1.6+(land.owner===b.faction?defense:0)));
+    const chance=Math.max(0,Math.min(1,0.5+(power-rival)*0.35));
+    return sum+chance*(land.owner==='rusia'?0.7:land.owner==='indonesia'?1.7:1.4);
+  },0);
+  let best=orders.map(o=>({...o})),score=value(best);
+  for(let a=0;a<orders.length;a++)for(let b=a+1;b<orders.length;b++){
+    const candidate=swapRussia(orders,orders[a].territory,orders[b].territory),candidateScore=value(candidate);
+    if(candidateScore>score+0.001){best=candidate;score=candidateScore;}
+  }
+  return best;
+}
+
+export function aiReply(observation:Observation,from:Faction,kind:string,territory:number,seed=derivedSeed(observation.state.seed,observation.state.round,territory+FACTIONS.indexOf(from)*13+7)):{accepted:boolean;text:string} {
+  const {faction,state}=observation,rng=new RNG(seed),trust=state.players.find(p=>p.id===faction)!.trust[from];
+  const accepted=rng.next()<Math.max(0.12,Math.min(0.9,0.66+trust*0.1));
+  const place=TERRITORIES[territory]?.short??'wilayah itu';
+  if(trust<0&& !accepted)return {accepted,text:`${FACTION_META[faction].name}: Kami ingat pengkhianatan kalian. Tawaran ditolak.`};
+  if(kind==='pakta')return {accepted,text:`${FACTION_META[faction].name}: ${accepted?'Pakta diterima. Kita tentukan pilihan diam-diam.':'Kami belum siap berpakta.'}`};
+  if(kind==='ancam')return {accepted,text:`${FACTION_META[faction].name}: ${accepted?`Ancaman terhadap ${place} kami dengar.`:`Silakan coba merebut ${place}.`}`};
+  if(kind==='ajak')return {accepted,text:`${FACTION_META[faction].name}: ${accepted?`Baik, ${place} masuk pertimbangan kami. Janji tidak mengikat.`:'Kami punya rencana sendiri.'}`};
+  return {accepted,text:`${FACTION_META[faction].name}: ${accepted?`Kami juga berjanji tidak menyerang ${place}.`:'Kata-kata saja belum cukup.'}`};
+}
