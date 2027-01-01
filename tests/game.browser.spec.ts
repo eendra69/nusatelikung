@@ -4,10 +4,10 @@ import { readFile } from 'node:fs/promises';
 async function start(page:Page,humans:number,faction='as',auto=true){
   await page.goto('/?qa=1');
   await expect(page.getByText('Skenario fiksi. Bukan gambaran peristiwa atau kebijakan nyata.')).toBeVisible();
-  await page.locator('[name="humans"]').selectOption(String(humans));
-  await page.locator('[name="faction"]').selectOption(faction);
+  await page.locator(`[name="humans"][value="${humans}"]`).check();
+  await page.locator(`[name="faction"][value="${faction}"]`).check();
   await page.locator('[name="timer"]').uncheck();
-  if(!auto)await page.locator('[name="seed"]').fill('2');
+  if(!auto){await page.locator('.more-settings summary').click();await page.locator('[name="seed"]').fill('2');}
   if(auto)await page.locator('[name="auto"]').check();
   await page.locator('.start-button').click();
 }
@@ -155,7 +155,7 @@ test('Nusantara menampilkan 18 wilayah, enam pelabuhan, posisi awal dan pusat Su
   await expect(page.locator('[data-region="12"]')).toHaveAttribute('aria-label',/NTT, Koalisi Selatan/);
   await expect(page.locator('[data-region="1"]')).toHaveAttribute('aria-label',/Riau–Kepri, Konsorsium/);
   await page.locator('[data-region="10"]').click();
-  await expect(page.locator('.land-info')).toContainText('PUSAT PEREBUTAN');
+  await expect(page.locator('.land-info')).toContainText('Pusat perebutan');
   await expect(page.locator('.land-info')).toContainText('6 sambungan');
   await expect(page.locator('.land-info')).toContainText('Logistik');
   await expect(page.locator('.land-info')).toContainText('Pelabuhan');
@@ -201,4 +201,12 @@ test('kurangi gerakan langsung menampilkan hasil tanpa animasi',async({page})=>{
   const errors=collectErrors(page);await page.goto('/?qa=1');await page.locator('[name="timer"]').uncheck();await page.locator('[name="auto"]').check();await page.locator('[name="reduced"]').check();await page.locator('.start-button').click();
   for(let i=0;i<4;i++)await page.locator('#advance').click();
   await expect(page.locator('.battle-list')).toContainText(/merebut|bertahan/,{timeout:500});await expect(page.locator('#board-area')).not.toHaveClass(/battle-focus/);expect(errors).toEqual([]);
+});
+
+test('mengeklik daratan di peta memilih wilayahnya, laut dan negara tetangga tidak',async({page})=>{
+  const errors=collectErrors(page);await start(page,1);await page.waitForTimeout(600);
+  const box=(await page.locator('#game-canvas').boundingBox())!,at=async(lon:number,lat:number)=>page.evaluate(([x,y])=>window.__NUSA_PROJECT__!(x,y),[lon,lat]);
+  for(const [lon,lat,name] of [[116.0,1.8,'Kalimantan Timur'],[103.6,-2.6,'Sumatra Selatan'],[138.6,-2.4,'Papua Tengah']] as const){const p=await at(lon,lat);await page.mouse.click(box.x+p.x,box.y+p.y);await expect(page.locator('.land-info')).toContainText(name);}
+  for(const [lon,lat] of [[127.0,-12.0],[132.5,-13.6]] as const){const p=await at(lon,lat);await page.mouse.click(box.x+p.x,box.y+p.y);await expect(page.locator('.land-info')).toContainText('Papua Tengah');}
+  expect(errors).toEqual([]);
 });
