@@ -1,5 +1,5 @@
 import { FACTIONS } from './types';
-import type { Battle, DuelResolver, Faction, GameState, Order, Owner, Pact, Plans, President, RoundResult, Score, Token } from './types';
+import type { Battle, DuelResolver, Faction, GameState, Order, Owner, Pact, Plans, President, ResourceLabel, RoundResult, Score, Token } from './types';
 import { FACTION_META, PRESIDENTS, TERRITORIES } from './data';
 import { derivedSeed, RNG } from './rng';
 
@@ -33,27 +33,57 @@ export function legalTerritories(state:GameState,faction:Faction):number[] {
   if(allowed.size<4)for(const id of [...allowed])for(const n of TERRITORIES[id].neighbors)allowed.add(n);
   return [...allowed].sort((a,b)=>a-b);
 }
+export const RESOURCES: readonly ResourceLabel[] = ['Logistik','Intel','Dana'];
+export const RESOURCE_RULES = { minimum: 2, fundPoints: 2 };
+export function resourceCount(state:GameState,faction:Faction,resource:ResourceLabel):number { return state.lands.filter(l=>l.owner===faction&&TERRITORIES[l.id].resource===resource).length; }
+/** The one player with at least two territories of a label and more than every other player. Indonesia does not compete. */
+export function resourceHolders(state:GameState):Record<ResourceLabel,Faction|null> {
+  return Object.fromEntries(RESOURCES.map(resource=>{
+    const counts=FACTIONS.map(f=>resourceCount(state,f,resource)),max=Math.max(...counts);
+    return [resource,max>=RESOURCE_RULES.minimum&&counts.filter(c=>c===max).length===1?FACTIONS[counts.indexOf(max)]:null];
+  })) as Record<ResourceLabel,Faction|null>;
+}
+/** Everything within two steps of a faction's land. */
+function withinTwo(state:GameState,faction:Faction):Set<number> {
+  const near=new Set(state.lands.filter(l=>l.owner===faction).map(l=>l.id));
+  for(let step=0;step<2;step++)for(const id of [...near])for(const n of TERRITORIES[id].neighbors)near.add(n);
+  return near;
+}
+/** Whether these territories can be used together in one plan: normal reach, one far token for AS, one two-step token for Logistik. */
+export function canPlace(state:GameState,faction:Faction,territories:number[]):boolean {
+  const allowed=legalTerritories(state,faction),remote=territories.filter(id=>!allowed.includes(id));
+  if(!remote.length)return true;
+  const anywhere=faction==='as'?1:0;
+  if(remote.length<=anywhere)return true;
+  if(resourceHolders(state).Logistik!==faction||remote.length>anywhere+1)return false;
+  const near=withinTwo(state,faction);
+  return remote.filter(id=>!near.has(id)).length<=anywhere;
+}
+/** Intel: where one Indonesian token will stand this round, and its value. */
+export function intelReport(state:GameState,faction:Faction):Order|null {
+  if(state.status==='finished'||resourceHolders(state).Intel!==faction)return null;
+  const orders=generateIndonesiaOrders(state);
+  return orders.length?new RNG(derivedSeed(state.seed,state.round,57)).pick(orders):null;
+}
 export function validatePlan(state:GameState,faction:Faction,orders:Order[]):string[] {
   const errors:string[]=[];
   if(orders.length!==4)errors.push('Pasang empat token.');
   if(new Set(orders.map(o=>o.token)).size!==4 || orders.some(o=>!TOKENS.includes(o.token)))errors.push('Gunakan token 3, 2, 1, dan 0 masing-masing sekali.');
   if(new Set(orders.map(o=>o.territory)).size!==orders.length)errors.push('Maksimal satu token per wilayah.');
   if(orders.some(o=>!TERRITORIES[o.territory]))errors.push('Wilayah tidak ada.');
-  const allowed=legalTerritories(state,faction); const remote=orders.filter(o=>!allowed.includes(o.territory)).length;
-  if(remote>(faction==='as'?1:0))errors.push('Token di luar jangkauan.');
+  if(!errors.includes('Wilayah tidak ada.')&&!canPlace(state,faction,orders.map(o=>o.territory)))errors.push('Token di luar jangkauan.');
   return errors;
 }
 export function completePlan(state:GameState,faction:Faction,orders:Order[],seed=derivedSeed(state.seed,state.round,FACTIONS.indexOf(faction)+21)):Order[] {
-  const rng=new RNG(seed), allowed=legalTerritories(state,faction), result:Order[]=[];
+  const rng=new RNG(seed), result:Order[]=[], fits=(id:number)=>canPlace(state,faction,[...result.map(o=>o.territory),id]);
   for(const o of orders){
     if(!TOKENS.includes(o.token)||!TERRITORIES[o.territory]||result.some(p=>p.token===o.token||p.territory===o.territory))continue;
-    if(!allowed.includes(o.territory)&&(faction!=='as'||result.some(p=>!allowed.includes(p.territory))))continue;
+    if(!fits(o.territory))continue;
     result.push({...o});
   }
   for(const token of TOKENS){
     if(result.some(o=>o.token===token))continue;
-    const remoteUsed=result.some(o=>!allowed.includes(o.territory));
-    const available=TERRITORIES.filter(t=>!result.some(o=>o.territory===t.id)&&(allowed.includes(t.id)||(faction==='as'&&!remoteUsed)));
+    const available=TERRITORIES.filter(t=>!result.some(o=>o.territory===t.id)&&fits(t.id));
     result.push({token,territory:rng.pick(available).id});
   }
   return result;
@@ -70,11 +100,14 @@ export function defenseBonus(state:GameState,territory:number):number {
   const land=state.lands[territory];
   if(state.president==='populis'&&land.owner!=='indonesia'&&land.capturedRound===state.round-1&&land.capturedRound>0)return 0;
   if(land.owner==='indonesia'&&state.president==='koalisi-rapuh'&&state.round>=4)return 0;
-  return land.owner==='aus'&&TERRITORIES[territory].initialOwner==='aus'?2:1;
+  const home=land.owner===TERRITORIES[territory].initialOwner;
+  return home&&land.owner==='aus'?2:home&&land.owner==='rusia'?0:1;
 }
 export function scoreGame(state:GameState):Score[] {
   const sectors=[...new Set(TERRITORIES.map(t=>t.sector))];
+  const fund=resourceHolders(state).Dana;
   return FACTIONS.map(faction=>{
+    const fundPoints=faction===fund?RESOURCE_RULES.fundPoints:0;
     const player=state.players.find(p=>p.id===faction)!;
     const territories=state.lands.filter(t=>t.owner===faction).length;
     let sectorPoints=0;
@@ -84,7 +117,7 @@ export function scoreGame(state:GameState):Score[] {
       if(max>0&&leaders.length===1&&leaders[0].owner===faction)sectorPoints+=2;
     }
     const lastNightPoints=state.lands.filter(t=>t.owner===faction&&t.capturedRound===6).length;
-    return {faction,total:territories+sectorPoints+player.bluffPoints+player.pactPoints+lastNightPoints,territories,sectorPoints,bluffPoints:player.bluffPoints,pactPoints:player.pactPoints,lastNightPoints};
+    return {faction,total:territories+sectorPoints+fundPoints+player.bluffPoints+player.pactPoints+lastNightPoints,territories,sectorPoints,fundPoints,bluffPoints:player.bluffPoints,pactPoints:player.pactPoints,lastNightPoints};
   });
 }
 export function strongestPlayer(state:GameState):Faction|null {
@@ -96,9 +129,10 @@ export function finalWinners(state:GameState):Owner[] {
   const ranked=scoreGame(state).sort((a,b)=>b.total-a.total||b.territories-a.territories||b.bluffPoints-a.bluffPoints),best=ranked[0];
   return ranked.filter(s=>s.total===best.total&&s.territories===best.territories&&s.bluffPoints===best.bluffPoints).map(s=>s.faction);
 }
+/** Gertak stays where it is: moving it after seeing every token's back was a near-certain point. */
 export function swapRussia(orders:Order[],first:number,second:number):Order[] {
   const result=orders.map(o=>({...o})),a=result.find(o=>o.territory===first),b=result.find(o=>o.territory===second);
-  if(a&&b)[a.token,b.token]=[b.token,a.token];return result;
+  if(a&&b&&a.token!==0&&b.token!==0)[a.token,b.token]=[b.token,a.token];return result;
 }
 export function resolveDuelAccuracy(a:Faction,b:Faction,pressA:number,pressB:number,previousOwner:Owner,rng:RNG):Faction {
   const distanceA=Math.abs(pressA-0.5),distanceB=Math.abs(pressB-0.5);

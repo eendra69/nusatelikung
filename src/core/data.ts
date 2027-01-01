@@ -4,7 +4,7 @@ export const TERRITORIES = NUSANTARA_TERRITORIES;
 export const FACTION_META: Record<Faction, {name:string;color:string;icon:string;ability:string}> = {
   as:{name:'Koalisi Utara',color:'#52a7ef',icon:'★',ability:'Satu token per ronde boleh di mana saja. Wilayah awal: Sulawesi Utara.'},
   china:{name:'Perlawanan',color:'#efb54c',icon:'◆',ability:'Menang seri langsung melawan Indonesia. Wilayah awal: Jawa Tengah.'},
-  rusia:{name:'Konsorsium',color:'#bd89ed',icon:'✦',ability:'Menukar dua token sendiri sebelum dibuka. Wilayah awal: Riau–Kepri.'},
+  rusia:{name:'Konsorsium',color:'#bd89ed',icon:'✦',ability:'Menukar dua token sendiri sebelum dibuka, kecuali Gertak. Tanpa bonus bertahan di wilayah awal Riau–Kepri.'},
   aus:{name:'Koalisi Selatan',color:'#57c5a4',icon:'✶',ability:'Bonus bertahan +2 hanya di wilayah awal NTT.'},
 };
 export const PRESIDENTS: President[] = ['bebas-aktif','nasionalis','pragmatis','populis','koalisi-rapuh'];

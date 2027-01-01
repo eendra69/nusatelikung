@@ -3,7 +3,7 @@ import { choosePacts, choosePlan, chooseRussiaSwap, observe, aiReply } from '../
 import { FACTIONS } from '../src/core/types';
 import type { Faction, GameState, Owner, Plans, President } from '../src/core/types';
 import { PRESIDENTS, TERRITORIES } from '../src/core/data';
-import { completePlan, createGame, defenseBonus, finalWinners, generateIndonesiaOrders, indonesiaCount, legalTerritories, resolveBattle, resolveDuelAccuracy, resolveRound, scoreGame, strongestPlayer, swapRussia, validatePlan } from '../src/core/engine';
+import { completePlan, createGame, defenseBonus, canPlace, finalWinners, generateIndonesiaOrders, intelReport, resourceHolders, indonesiaCount, legalTerritories, resolveBattle, resolveDuelAccuracy, resolveRound, scoreGame, strongestPlayer, swapRussia, validatePlan } from '../src/core/engine';
 import { SEA_ROUTES } from '../src/core/map';
 import { RNG } from '../src/core/rng';
 
@@ -25,7 +25,8 @@ describe('peta dan penempatan',()=>{
     expect(validatePlan(s,'rusia',p)).toContain('Token di luar jangkauan.');
   });
   it('sisa token diisi sah, deterministik, mempertahankan token sah',()=>{const s=createGame(4),p=completePlan(s,'rusia',[{token:3,territory:1}],9);expect(validatePlan(s,'rusia',p)).toEqual([]);expect(p).toContainEqual({token:3,territory:1});expect(p).toEqual(completePlan(s,'rusia',[{token:3,territory:1}],9));});
-  it('Konsorsium menukar dua token tanpa mengubah target atau memutasi input',()=>{const p=[{token:3 as const,territory:0},{token:0 as const,territory:1}];expect(swapRussia(p,0,1)).toEqual([{token:0,territory:0},{token:3,territory:1}]);expect(p[0].token).toBe(3);});
+  it('Konsorsium menukar dua token tanpa mengubah target atau memutasi input',()=>{const p=[{token:3 as const,territory:0},{token:1 as const,territory:1}];expect(swapRussia(p,0,1)).toEqual([{token:1,territory:0},{token:3,territory:1}]);expect(p[0].token).toBe(3);});
+  it('Gertak tidak ikut ditukar, oleh pemain maupun AI',()=>{const p=[{token:3 as const,territory:0},{token:0 as const,territory:1}];expect(swapRussia(p,0,1)).toEqual(p);for(let seed=1;seed<=60;seed++){const s=createGame(seed),plan=choosePlan(observe(s,'rusia'),seed),backs=FACTIONS.filter(f=>f!=='rusia').flatMap(f=>choosePlan(observe(s,f),seed).map(o=>({faction:f,territory:o.territory})));expect(chooseRussiaSwap(observe(s,'rusia'),plan,backs).find(o=>o.token===0)).toEqual(plan.find(o=>o.token===0));}});
 });
 
 describe('skenario Nusantara 18',()=>{
@@ -36,7 +37,34 @@ describe('skenario Nusantara 18',()=>{
   it('graf terhubung, simetris, tanpa self-loop atau tetangga ganda',()=>{const seen=new Set<number>([0]),pending=[0];while(pending.length){const id=pending.pop()!;for(const n of TERRITORIES[id].neighbors){expect(n).not.toBe(id);expect(TERRITORIES[n]).toBeDefined();expect(TERRITORIES[n].neighbors).toContain(id);if(!seen.has(n)){seen.add(n);pending.push(n);}}expect(new Set(TERRITORIES[id].neighbors).size).toBe(TERRITORIES[id].neighbors.length);}expect(seen.size).toBe(18);});
   it('Sulawesi Selatan menjadi simpul unik dengan derajat tertinggi enam',()=>{const max=Math.max(...TERRITORIES.map(t=>t.neighbors.length));expect(max).toBe(6);expect(TERRITORIES.filter(t=>t.neighbors.length===max).map(t=>t.id)).toEqual([10]);});
   it('empat rute laut merupakan label tautan sah pada graf, bukan aturan pergerakan baru',()=>{expect(SEA_ROUTES.map(r=>r.name)).toEqual(['Selat Malaka','Selat Sunda','Selat Makassar','Laut Banda']);for(const route of SEA_ROUTES){expect(route.links.length).toBeGreaterThan(0);for(const [a,b] of route.links){expect(TERRITORIES[a].neighbors).toContain(b);expect(TERRITORIES[b].neighbors).toContain(a);}}});
-  it('label Logistik/Dana/Intel dan pelabuhan tidak menambah sumber daya atau skor',()=>{const s=fixture('as');const score=scoreGame(s).find(x=>x.faction==='as')!;expect(score.territories).toBe(18);expect(score.sectorPoints).toBe(6);expect(score.total).toBe(24);expect(Object.keys(s)).not.toContain('resources');});
+  it('hanya label Dana yang menambah skor; tidak ada sumber daya yang dikumpulkan',()=>{const s=fixture('as');const score=scoreGame(s).find(x=>x.faction==='as')!;expect(score.territories).toBe(18);expect(score.sectorPoints).toBe(6);expect(score.fundPoints).toBe(2);expect(score.total).toBe(26);expect(Object.keys(s)).not.toContain('resources');});
+});
+
+describe('keunggulan label',()=>{
+  const own=(owner:Faction,ids:number[],s=fixture())=>{for(const id of ids)s.lands[id].owner=owner;return s;};
+  it('butuh minimal dua dan lebih banyak dari pemain lain; Indonesia tidak ikut bersaing',()=>{
+    expect(resourceHolders(createGame(1))).toEqual({Logistik:null,Intel:null,Dana:null});
+    expect(resourceHolders(own('as',[0])).Logistik).toBeNull();
+    const s=own('as',[0,3]);expect(resourceHolders(s).Logistik).toBe('as');
+    own('china',[9,10],s);expect(resourceHolders(s).Logistik).toBeNull();
+    own('china',[13],s);expect(resourceHolders(s).Logistik).toBe('china');
+  });
+  it('Dana memberi +2 hanya kepada pemegangnya',()=>{const s=own('aus',[6,7]);expect(scoreGame(s).map(x=>x.fundPoints)).toEqual([0,0,0,2]);own('as',[1,4],s);expect(scoreGame(s).map(x=>x.fundPoints)).toEqual([0,0,0,0]);});
+  it('Logistik membuka satu token sejauh dua wilayah, bukan dua dan bukan lebih jauh',()=>{
+    const s=own('rusia',[13,15]),near=legalTerritories(s,'rusia');
+    const two=TERRITORIES.filter(t=>!near.includes(t.id)&&t.neighbors.some(n=>near.includes(n))).map(t=>t.id),far=TERRITORIES.find(t=>!near.includes(t.id)&&!two.includes(t.id))!.id;
+    expect(canPlace(s,'rusia',[two[0]])).toBe(true);expect(canPlace(s,'rusia',[two[0],two[1]])).toBe(false);expect(canPlace(s,'rusia',[far])).toBe(false);
+    own('as',[9,10],s);expect(canPlace(s,'rusia',[two[0]])).toBe(false);
+  });
+  it('Koalisi Utara dengan Logistik boleh satu token bebas dan satu token sejauh dua',()=>{
+    const s=own('as',[13,15]),near=legalTerritories(s,'as'),two=TERRITORIES.filter(t=>!near.includes(t.id)&&t.neighbors.some(n=>near.includes(n))).map(t=>t.id),far=TERRITORIES.filter(t=>!near.includes(t.id)&&!two.includes(t.id)).map(t=>t.id);
+    expect(canPlace(s,'as',[far[0],two[0]])).toBe(true);expect(canPlace(s,'as',[far[0],far[1]])).toBe(false);expect(canPlace(s,'as',[far[0],two[0],two[1]])).toBe(false);
+  });
+  it('Intel menunjukkan token Indonesia yang benar-benar dipasang, hanya kepada pemegangnya',()=>{
+    for(let seed=1;seed<=30;seed++){const s=createGame(seed);own('china',[2,5],s);const spy=intelReport(s,'china')!;expect(intelReport(s,'as')).toBeNull();
+      const b=resolveRound(s,plans(s)).result.battles.find(x=>x.territory===spy.territory)!;expect(b.orders.indonesia).toBe(spy.token);}
+  });
+  it('rencana AI dan isi otomatis tetap sah saat memegang Logistik',()=>{for(const f of FACTIONS)for(let seed=1;seed<=40;seed++){const s=own(f,[13,15],createGame(seed));expect(resourceHolders(s).Logistik).toBe(f);expect(validatePlan(s,f,choosePlan(observe(s,f),seed))).toEqual([]);expect(validatePlan(s,f,completePlan(s,f,[],seed))).toEqual([]);}});
 });
 
 describe('Indonesia dan pertahanan',()=>{
@@ -45,6 +73,7 @@ describe('Indonesia dan pertahanan',()=>{
   it('Indonesia tanpa wilayah tidak muncul kembali secara ilegal',()=>expect(generateIndonesiaOrders(fixture('as'))).toEqual([]));
   it('bonus +1 tetap berlaku tanpa token pemilik',()=>{const s=fixture('rusia');expect(battle(s,{as:0}).totals.rusia).toBe(1);expect(battle(s,{as:0}).winner).toBe('rusia');});
   it('Koalisi Selatan bonus +2 hanya di wilayah awal ketika memilikinya',()=>{const s=fixture('aus');expect(defenseBonus(s,12)).toBe(2);expect(defenseBonus(s,5)).toBe(1);s.lands[12].owner='as';expect(defenseBonus(s,12)).toBe(1);});
+  it('Konsorsium tanpa bonus hanya di wilayah awalnya; pemilik lain tetap +1 di sana',()=>{const s=fixture('rusia');expect(defenseBonus(s,1)).toBe(0);expect(defenseBonus(s,0)).toBe(1);s.lands[1].owner='as';expect(defenseBonus(s,1)).toBe(1);});
 });
 
 describe('seluruh kasus seri dan duel',()=>{
@@ -86,12 +115,12 @@ describe('Gertak dan Pakta',()=>{
 
 describe('skor dan akhir permainan',()=>{
   it('sektor +2 hanya pemegang terbanyak tunggal, Indonesia ikut dihitung',()=>{const s=fixture();s.lands[0].owner='as';expect(scoreGame(s).find(x=>x.faction==='as')!.sectorPoints).toBe(0);for(const id of [1,2])s.lands[id].owner='as';expect(scoreGame(s).find(x=>x.faction==='as')!.sectorPoints).toBe(0);s.lands[3].owner='as';expect(scoreGame(s).find(x=>x.faction==='as')!.sectorPoints).toBe(2);});
-  it('Malam Terakhir memberi satu poin tambahan hanya tangkapan ronde 6 yang masih dimiliki',()=>{const s=fixture('as');s.lands[0].capturedRound=6;s.lands[1].capturedRound=5;s.lands[2].capturedRound=6;s.lands[2].owner='china';const score=scoreGame(s).find(x=>x.faction==='as')!;expect(score.lastNightPoints).toBe(1);expect(score.total).toBe(score.territories+score.sectorPoints+1);});
+  it('Malam Terakhir memberi satu poin tambahan hanya tangkapan ronde 6 yang masih dimiliki',()=>{const s=fixture('as');s.lands[0].capturedRound=6;s.lands[1].capturedRound=5;s.lands[2].capturedRound=6;s.lands[2].owner='china';const score=scoreGame(s).find(x=>x.faction==='as')!;expect(score.lastNightPoints).toBe(1);expect(score.total).toBe(score.territories+score.sectorPoints+score.fundPoints+1);});
   it('Indonesia tidak menang sebelum ronde enam meski menguasai empat belas',()=>{const s=createGame(4);expect(resolveRound(s,plans(s)).state.status).toBe('playing');});
   it('batas kemenangan Indonesia tepat lima; empat wilayah belum menang',()=>{const s=fixture('as');for(const id of [0,1,2,3])s.lands[id].owner='indonesia';expect(finalWinners(s)).toEqual(['as']);s.lands[4].owner='indonesia';expect(finalWinners(s)).toEqual(['indonesia']);});
   it('Indonesia >=5 menang pada ronde enam',()=>{const s=fixture();s.round=6;const end=resolveRound(s,plans(s)).state;if(indonesiaCount(end)>=5)expect(end.winners).toEqual(['indonesia']);expect(end.status).toBe('finished');expect(()=>resolveRound(end,plans(end))).toThrow();});
   it('tanpa kemenangan Indonesia, pemenang sesuai skor / wilayah / Gertak',()=>{const s=fixture('as');s.round=6;s.players[0].pactPoints=100;const end=resolveRound(s,plans(s)).state;expect(end.winners).toEqual(['as']);});
-  it('skor dan wilayah dan Gertak sama memberi kemenangan bersama',()=>{const s=fixture('as');for(const id of [3,4,5,9,10,11,15,16,17])s.lands[id].owner='china';expect(finalWinners(s)).toEqual(['as','china']);});
+  it('skor dan wilayah dan Gertak sama memberi kemenangan bersama',()=>{const s=fixture('as');for(const id of [3,4,5,6,9,10,15,16,17])s.lands[id].owner='china';expect(finalWinners(s)).toEqual(['as','china']);});
   it('seri total dan wilayah diputuskan oleh Gertak',()=>{const s=fixture('as');for(const id of [3,4,5,9,10,11,15,16,17])s.lands[id].owner='china';s.players[0].bluffPoints=1;s.players[1].pactPoints=1;expect(finalWinners(s)).toEqual(['as']);});
   it('seri total diputuskan oleh wilayah lebih dahulu',()=>{const s=fixture('as');for(const id of [3,4,5,9,10,11,15,16])s.lands[id].owner='china';s.lands[17].owner='rusia';const scores=scoreGame(s),a=scores[0].total,c=scores[1].total;s.players[1].bluffPoints=a-c;expect(finalWinners(s)).toEqual(['as']);});
 });

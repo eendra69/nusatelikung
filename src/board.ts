@@ -9,6 +9,8 @@ import { BOARD_D, BOARD_W, PLACES, toBoard } from './geo';
 import { makeFrame, Terrain } from './terrain';
 
 /** Flag anchors: where pieces land and battles happen. */
+/** Camera distance from the board and its lowest height angle (as a sine). */
+const DISTANCE = Math.hypot(12, 7.5), LOW = 12 / DISTANCE;
 export const POSITIONS = PLACES.map(p => toBoard(...p.flag));
 const LABELS = PLACES.map(p => toBoard(...p.label));
 const PORTS: Record<number, [number, number, number]> = { 1: [104.1, 1.1, 0], 4: [106.9, -5.95, 1.57], 6: [113.0, -6.75, 1.57], 10: [119.35, -5.15, 3.14], 13: [128.1, -3.75, -1.2], 15: [132.2, -.35, 1.57] };
@@ -20,7 +22,7 @@ const LIGHTHOUSES: [number, number][] = [[95.3, 5.55], [105.15, -6.75], [125.15,
 const ON_MAP = .72;
 /** A piece lying on the map. token=null is a face-down back whose value stays secret. */
 export interface Piece { territory: number; owner: Owner; token: number | null }
-export interface BattleHooks { suspense(): void; open(): void; charge(): void; impact(popped: boolean): void; result(): void; done(): void }
+export interface BattleHooks { suspense(lead: number): void; open(): void; charge(): void; impact(popped: boolean): void; result(): void; done(): void }
 interface Actor { root: THREE.Group; disc: THREE.Object3D | null; unit: THREE.Group; tag: THREE.Sprite; from: THREE.Vector3; ring: THREE.Vector3; center: THREE.Vector3; wins: boolean; husk?: boolean; token: number; color: string; spin: number }
 interface Show { t: number; battles: Battle[]; actors: Actor[]; hooks: BattleHooks; fired: number; openAt: number; chargeAt: number; hitAt: number; endAt: number; big: boolean }
 const back = (k: number) => { const c = 1.70158, q = Math.min(1, Math.max(0, k)) - 1; return 1 + (c + 1) * q * q * q + c * q * q; };
@@ -63,6 +65,8 @@ export class Board {
   private focus = new THREE.Vector3();
   private focusTo = new THREE.Vector3();
   private zoomTo = 1;
+  /** Sine of the camera's height angle: steeper where the screen is tall enough to show more of the map. */
+  private tilt = LOW;
   private last = performance.now();
   private night = 0; private nightTo = 0;
   private sun = new THREE.DirectionalLight(0xfff1d2, 3.1);
@@ -77,8 +81,7 @@ export class Board {
     this.renderer.domElement.setAttribute('aria-label', 'Papan 3D kepulauan Indonesia; pilih wilayah melalui tombol peta.');
     host.append(this.renderer.domElement);
     this.leaderSvg.classList.add('map-leaders');this.leaderSvg.setAttribute('aria-hidden','true');host.append(this.leaderSvg);
-    this.camera.position.set(0, 12, 7.5);
-    this.camera.lookAt(0, 0, 0);
+    this.moveCamera();
     this.sun.position.set(-4, 10, 5); this.sun.castShadow = true; this.sun.shadow.mapSize.set(2048, 1024);
     Object.assign(this.sun.shadow.camera, { left: -12, right: 12, top: 9, bottom: -9, near: 1, far: 28 });
     this.renderer.shadowMap.enabled = true; this.renderer.shadowMap.type = THREE.PCFShadowMap;
@@ -99,18 +102,22 @@ export class Board {
     this.renderer.domElement.addEventListener('click', e => { const id = this.regionAt(e.clientX,e.clientY); if (id !== null) onRegion(id); });
     this.observer = new ResizeObserver(() => this.resize()); this.observer.observe(host); this.resize(); this.render();
   }
+  /** The phone layout: numbered labels in fixed slots. Matches the phone rules in styles.css. */
+  private small() { return this.host.clientWidth < 735 && this.host.clientHeight < 465; }
   resize() {
     const w = this.host.clientWidth, h = this.host.clientHeight;
     if (!w || !h) return;
-    this.camera.zoom = 1; this.focus.set(0,0,0); this.moveCamera();
     this.renderer.setSize(w,h,false);
-    const aspect = w/h, halfW = h < 350 ? Math.max(9.5, 3.9*aspect) : Math.max(BOARD_W/2+.75, 5.9*aspect), halfH = halfW/aspect;
+    const aspect = w/h, halfW = this.small() ? Math.max(9.5, 3.9*aspect) : Math.max(BOARD_W/2+.75, 5.9*aspect), halfH = halfW/aspect;
+    this.tilt = Math.min(.95, Math.max(LOW, (halfH-.55)/(BOARD_D/2+.62)));
+    this.camera.zoom = 1; this.focus.set(0,0,0); this.moveCamera();
+    this.host.style.setProperty('--label', String(Math.min(1.3, Math.max(1, w/1100))));
     this.camera.left = -halfW; this.camera.right=halfW; this.camera.top=halfH; this.camera.bottom=-halfH;
     this.camera.updateProjectionMatrix(); this.placeLabels();
   }
   placeLabels() {
     const w=this.host.clientWidth,h=this.host.clientHeight;
-    this.camera.updateMatrixWorld();const compact=w<700&&h<350;
+    this.camera.updateMatrixWorld();const compact=this.small();
     this.leaderSvg.setAttribute('viewBox',`0 0 ${w} ${h}`);this.leaderSvg.innerHTML='';
     POSITIONS.forEach(([x,z],id) => {
       const p=new THREE.Vector3(x,.2,z).project(this.camera), card=new THREE.Vector3(LABELS[id][0],.1,LABELS[id][1]).project(this.camera);
@@ -227,14 +234,17 @@ export class Board {
     }
     const openAt = single ? big ? 1.75 : 1.15 : .8, chargeAt = openAt + (single ? .95 : .6), hitAt = chargeAt + .28;
     this.show = { t: 0, battles, actors, hooks, fired: 0, openAt, chargeAt, hitAt, endAt: hitAt + (single ? 1.5 : 1), big };
-    if (single) { const [x,z] = POSITIONS[battles[0].territory]; this.focusTo.set(x, 0, z - (this.host.clientHeight < 350 ? .75 : .35)); this.zoomTo = big ? 2.9 : 2.35; this.host.classList.add('battle-focus'); }
+    if (single) { const [x,z] = POSITIONS[battles[0].territory]; this.focusTo.set(x, 0, z - (this.small() ? .75 : .35)); this.zoomTo = big ? 2.9 : 2.35; this.host.classList.add('battle-focus'); }
   }
   cancelBattle() {
     this.show = null; this.stage.clear(); this.shock.visible = false; this.focusTo.set(0, 0, 0); this.zoomTo = 1; this.host.classList.remove('battle-focus');
   }
   private moveCamera() {
     const j = this.shake, sx = j ? (Math.random() - .5) * j : 0, sy = j ? (Math.random() - .5) * j : 0;
-    this.camera.position.set(this.focus.x + sx, 12 + sy, 7.5 + this.focus.z); this.camera.updateProjectionMatrix();
+    // Close-ups always return to the low angle, where the miniatures look their best.
+    const close = Math.min(1, Math.max(0, this.camera.zoom - 1)), up = this.tilt + (LOW - this.tilt) * close;
+    this.camera.rotation.set(-Math.asin(up), 0, 0);
+    this.camera.position.set(this.focus.x + sx, DISTANCE * up + sy, DISTANCE * Math.sqrt(1 - up * up) + this.focus.z); this.camera.updateProjectionMatrix();
   }
   private animate(dt: number) {
     this.terrain.uniforms.time.value += dt; this.night += (this.nightTo - this.night) * Math.min(1, dt * 1.6);
@@ -262,7 +272,7 @@ export class Board {
         else { a.root.position.addScaledVector(a.ring.clone().sub(a.center).normalize(), dt * 5); a.root.position.y = a.center.y + k * 4.2 - k * k * 5.5; a.unit.rotation.z += a.spin * dt; a.unit.rotation.x += a.spin * .6 * dt; a.tag.visible = false; a.unit.scale.setScalar(Math.max(.01, 1.1 - k)); }
       }
     }
-    fire(0, .5, () => s.hooks.suspense());
+    fire(0, .5, () => s.hooks.suspense(s.openAt - .5));
     fire(1, s.openAt, () => { for (const a of s.actors) { if (a.disc) a.disc.visible = false; a.unit.visible = a.tag.visible = true; a.unit.scale.setScalar(.01); } s.hooks.open(); });
     fire(2, s.chargeAt, () => s.hooks.charge());
     fire(3, s.hitAt, () => {

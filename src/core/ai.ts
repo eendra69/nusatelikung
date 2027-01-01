@@ -1,14 +1,17 @@
 import { FACTIONS } from './types';
 import type { Faction, GameState, Observation, Order, Owner, Pact, Proposal, Token } from './types';
 import { FACTION_META, TERRITORIES } from './data';
-import { completePlan, defenseBonus, indonesiaCount, INDONESIA_WIN_THRESHOLD, legalTerritories, swapRussia, TOKENS } from './engine';
+import { canPlace, completePlan, defenseBonus, intelReport, resourceCount, indonesiaCount, INDONESIA_WIN_THRESHOLD, legalTerritories, swapRussia, TOKENS } from './engine';
 import { derivedSeed, RNG } from './rng';
+
+/** How strongly the AI contests the labels; 0 ignores them. */
+export const LABEL_WEIGHT = { value: 1 };
 
 /** A deep public snapshot. There are no hidden plans/choices in GameState. */
 export function observe(state:GameState,faction:Faction):Observation { return {faction,state:JSON.parse(JSON.stringify(state)) as GameState}; }
 
 export function choosePlan(observation:Observation,seed=derivedSeed(observation.state.seed,observation.state.round,FACTIONS.indexOf(observation.faction)+1)):Order[] {
-  const {state,faction}=observation,rng=new RNG(seed),allowed=legalTerritories(state,faction),chosen:Order[]=[];
+  const {state,faction}=observation,rng=new RNG(seed),chosen:Order[]=[];
   const own=state.lands.filter(l=>l.owner===faction).length;
   const reach=Object.fromEntries(FACTIONS.map(f=>[f,legalTerritories(state,f)])) as Record<Faction,number[]>;
   const idThreat=indonesiaCount(state)>=INDONESIA_WIN_THRESHOLD;
@@ -25,11 +28,19 @@ export function choosePlan(observation:Observation,seed=derivedSeed(observation.
     const counts=FACTIONS.map(f=>state.lands.filter(l=>l.owner===f&&TERRITORIES[l.id].sector===sector).length);
     return counts[FACTIONS.indexOf(faction)]>=Math.max(...counts)-1?0.45:0;
   };
+  const intel=intelReport(state,faction);
+  /** How much one territory decides who leads its label: winning it, keeping it, or taking it from the leader. */
+  const labelValue=(territory:number)=>{
+    const resource=TERRITORIES[territory].resource,owner=state.lands[territory].owner;
+    const mine=resourceCount(state,faction,resource)+(owner===faction?0:1);
+    const rivals=FACTIONS.filter(f=>f!==faction).map(f=>resourceCount(state,f,resource)-(f===owner?1:0)),best=Math.max(...rivals);
+    return LABEL_WEIGHT.value*(mine>=2&&mine===best+1?0.4:mine>=2&&mine===best?0.2:mine<2&&best<2?0.1:0);
+  };
   for(const token of TOKENS){
-    const remoteUsed=chosen.some(o=>!allowed.includes(o.territory));
-    const candidates=TERRITORIES.filter(t=>!chosen.some(o=>o.territory===t.id)&&(allowed.includes(t.id)||(faction==='as'&&!remoteUsed)));
+    const taken=chosen.map(o=>o.territory);
+    const candidates=TERRITORIES.filter(t=>!taken.includes(t.id)&&canPlace(state,faction,[...taken,t.id]));
     const ratings=candidates.map(t=>{
-      const land=state.lands[t.id],defense=defenseBonus(state,t.id),pressure=opponentPressure(t.id);
+      const land=state.lands[t.id],spotted=intel?.territory===t.id?intel.token:0,defense=defenseBonus(state,t.id)+(land.owner==='indonesia'?spotted:0),pressure=opponentPressure(t.id);
       const power=token+(token===3&&state.favored===faction?1:0);
       let value=0;
       if(token===0){
@@ -41,11 +52,13 @@ export function choosePlan(observation:Observation,seed=derivedSeed(observation.
         const adjacentID=t.neighbors.some(n=>state.lands[n].owner==='indonesia');
         value=(adjacentID?0.5:0.1)+pressure*0.12+(own===1?0.2:0)-power*0.13;
         if(power===1)value+=0.4;
+        value+=labelValue(t.id)*0.6;
+        if(spotted)value+=power+defense>=spotted?0.7:-0.3;
       }else{
         const isID=land.owner==='indonesia';
         const chinaTie=faction==='china'&&isID;
         const baseCapture=power>defense?1:power===defense?(chinaTie?0.8:isID?0.05:0.5):0.01;
-        value=baseCapture*(isID?(idThreat?2.05:1.5):1.55)+sectorValue(t.id);
+        value=baseCapture*(isID?(idThreat?2.05:1.5):1.55)+sectorValue(t.id)+baseCapture*labelValue(t.id);
         if(isID&&power>defense)value+=(power>=3?0.35:0.05);
         value-=pressure*(token===3?0.1:0.17);
         if(land.owner===state.strongest&&land.owner!==faction)value+=baseCapture*1.25;

@@ -1,0 +1,6 @@
+# Rekaman asli tetap di komputer pembuat; yang ikut repo hanya paketnya, src/assets/suara.pak.
+*.mp3
+*.wav
+*.ogg
+*.m4a
+*.webm

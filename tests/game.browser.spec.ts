@@ -91,7 +91,7 @@ test('Konsorsium menukar tepat dua posisi tanpa membuka angka',async({page})=>{
   const errors=collectErrors(page);await start(page,1,'rusia');
   await page.locator('#advance').click();await page.locator('#advance').click();await page.locator('#advance').click();
   await expect(page.locator('.region-detail').filter({hasText:/Token [123]|Gertak/})).toHaveCount(0);
-  await page.locator('[data-swap]').nth(0).click();await page.locator('[data-swap]').nth(1).click();await page.locator('#swap-russia').click();
+  await expect(page.locator('[data-swap]:disabled')).toHaveCount(1);await page.locator('[data-swap]:enabled').nth(0).click();await page.locator('[data-swap]:enabled').nth(1).click();await page.locator('#swap-russia').click();
   await expect(page.locator('#swap-russia')).toBeDisabled();
   await finishRound(page);expect(errors).toEqual([]);
 });
@@ -208,5 +208,134 @@ test('mengeklik daratan di peta memilih wilayahnya, laut dan negara tetangga tid
   const box=(await page.locator('#game-canvas').boundingBox())!,at=async(lon:number,lat:number)=>page.evaluate(([x,y])=>window.__NUSA_PROJECT__!(x,y),[lon,lat]);
   for(const [lon,lat,name] of [[116.0,1.8,'Kalimantan Timur'],[103.6,-2.6,'Sumatra Selatan'],[138.6,-2.4,'Papua Tengah']] as const){const p=await at(lon,lat);await page.mouse.click(box.x+p.x,box.y+p.y);await expect(page.locator('.land-info')).toContainText(name);}
   for(const [lon,lat] of [[127.0,-12.0],[132.5,-13.6]] as const){const p=await at(lon,lat);await page.mouse.click(box.x+p.x,box.y+p.y);await expect(page.locator('.land-info')).toContainText('Papua Tengah');}
+  expect(errors).toEqual([]);
+});
+
+test('latihan satu ronde menuntun sampai skor lalu berlanjut ke ronde 2',async({page})=>{
+  const errors=collectErrors(page),title=page.locator('#coach h3'),next=page.locator('[data-coach="next"]');
+  await page.goto('/?qa=1');await page.locator('[name="reduced"]').check();await page.locator('#start-tutorial').click();
+  await expect(title).toHaveText('Anda memimpin Koalisi Utara');
+  await page.locator('#advance').click();await expect(page.locator('#control-panel h2')).toHaveText('Kabar Istana');
+  await next.click();await page.locator('#advance').click();
+  await page.locator('#advance').click();await expect(title).toHaveText('Terima Pakta');
+  await page.locator('.proposal [data-yes]').click();await page.locator('#advance').click();
+  await page.locator('[data-token="0"]').click();await expect(page.locator('.token.chosen')).toHaveCount(0);
+  for(const [token,land] of [[3,9],[2,14],[1,11]]){
+    await page.locator(`[data-token="${token}"]`).click();await expect(page.locator('.region.legal')).toHaveCount(1);
+    await page.locator(`[data-region="${land}"]`).click();
+  }
+  const from=(await page.locator('[data-token="0"]').boundingBox())!,wrong=(await page.locator('[data-region="12"]').boundingBox())!,right=(await page.locator('[data-region="10"]').boundingBox())!;
+  for(const to of [wrong,right]){
+    await page.mouse.move(from.x+from.width/2,from.y+from.height/2);await page.mouse.down();await page.mouse.move(to.x+to.width/2,to.y+to.height/2,{steps:8});await page.mouse.up();
+    await expect(page.locator('.token.placed')).toHaveCount(to===wrong?3:4);
+  }
+  await page.locator('[name="loyalty"][value="khianat"]').check();await page.locator('#advance').click();await page.locator('#advance').click();
+  await expect(page.locator('#coach p')).toContainText('Malut');await page.locator('#advance').click();
+  await expect(page.locator('#coach p')).toContainText('Kaltim milik Anda');await page.locator('#advance').click();
+  await expect(page.locator('#coach p')).toContainText('Gertak berhasil');await page.locator('#advance').click();
+  await expect(page.locator('#coach p')).toContainText('+2');await next.click();await expect(title).toHaveText('Incar labelnya');await next.click();await next.click();
+  await expect(page.locator('#coach')).toHaveCount(0);await expect(page.locator('.round-chip')).toContainText('2');
+  await page.locator('#advance').click();await page.locator('#advance').click();expect(await page.locator('.region.legal').count()).toBeGreaterThan(1);
+  expect(errors).toEqual([]);
+});
+test('latihan bisa dilewati dan permainan biasa tidak terpengaruh',async({page})=>{
+  const errors=collectErrors(page);await page.goto('/?qa=1');const seed=await page.locator('[name="seed"]').inputValue();
+  await page.locator('#start-tutorial').click();await page.locator('#rules-button').click();await page.locator('#close-help').click();
+  await page.locator('[data-coach="skip"]').click();await expect(page.locator('#coach')).toHaveCount(0);await expect(page.locator('[name="seed"]')).toHaveValue(seed);
+  await page.locator('.start-button').click();await page.locator('#advance').click();await expect(page.locator('#control-panel h2')).toContainText('berjanji');expect(errors).toEqual([]);
+});
+
+/** A real, tiny WAV: a quarter second of tone. */
+function wav(){
+  const rate=8000,count=rate/4,b=Buffer.alloc(44+count*2);b.write('RIFF',0);b.writeUInt32LE(36+count*2,4);b.write('WAVEfmt ',8);b.writeUInt32LE(16,16);b.writeUInt16LE(1,20);b.writeUInt16LE(1,22);b.writeUInt32LE(rate,24);b.writeUInt32LE(rate*2,28);b.writeUInt16LE(2,32);b.writeUInt16LE(16,34);b.write('data',36);b.writeUInt32LE(count*2,40);
+  for(let i=0;i<count;i++)b.writeInt16LE(Math.round(Math.sin(i/4)*6000),44+i*2);
+  return `data:audio/wav;base64,${b.toString('base64')}`;
+}
+const heard=(page:Page)=>page.evaluate(()=>window.__NUSA_SFX__!.history);
+
+test('suara: berkas dipakai bila ada, cadangan bila rusak, musik mengikuti fase',async({page})=>{
+  const errors=collectErrors(page);await page.goto('/?qa=1');
+  await page.evaluate(good=>{const f=window.__NUSA_SFX__!.files;f.clear();f.set('sfx-kabar-istana',good);f.set('sfx-pasang-token','data:audio/wav;base64,AAAA');f.set('musik-strategi',good);f.set('musik-pertempuran',good);},wav());
+  await page.locator('[name="timer"]').uncheck();await page.locator('[name="auto"]').check();
+  await expect.poll(()=>heard(page)).toContain('file:musik-strategi');
+  await page.waitForTimeout(300);await page.locator('.start-button').click();
+  await expect.poll(()=>heard(page)).toContain('file:sfx-kabar-istana');
+  await page.locator('#advance').click();await page.locator('#advance').click();
+  await page.locator('[data-token="3"]').click();await page.locator('.region.legal').first().click();
+  await expect.poll(()=>heard(page)).toContain('synth:sfx-pasang-token');
+  await page.locator('#advance').click();await page.locator('#advance').click();
+  await expect.poll(()=>heard(page)).toContain('file:musik-pertempuran');
+  await page.locator('#skip-reveal').click();
+  await expect.poll(()=>page.evaluate(()=>window.__NUSA_SFX__!.track)).toBe('musik-strategi');
+  expect(errors).toEqual([]);
+});
+
+test('suara: volume terpisah dan bisu tersimpan, dari menu maupun saat bermain',async({page},info)=>{
+  const errors=collectErrors(page);await page.goto('/?qa=1');
+  await page.locator('#menu-sound').click();await expect(page.locator('#sound-panel')).toBeVisible();
+  await page.locator('[data-volume="music"]').fill('20');await page.locator('#mute-all').click();
+  await page.screenshot({path:info.outputPath('suara-menu.png')});
+  await page.keyboard.press('Escape');await expect(page.locator('#sound-panel')).toBeHidden();
+  await page.reload();
+  expect(await page.evaluate(()=>{const s=window.__NUSA_SFX__!;return[s.muted,s.levels];})).toEqual([true,{music:.2,sfx:.8}]);
+  await start(page,1);await page.locator('#mute-button').click();
+  await expect(page.locator('[data-volume="music"]')).toHaveValue('20');
+  await page.locator('[data-volume="sfx"]').fill('60');
+  expect(await page.evaluate(()=>window.__NUSA_SFX__!.muted)).toBe(false);
+  const box=(await page.locator('#sound-panel').boundingBox())!,view=page.viewportSize()!;
+  expect(box.x).toBeGreaterThanOrEqual(0);expect(box.x+box.width).toBeLessThanOrEqual(view.width);expect(box.y+box.height).toBeLessThanOrEqual(view.height);
+  await page.screenshot({path:info.outputPath('suara-bermain.png')});
+  await page.locator('#scoreboard').click({position:{x:20,y:10}});await expect(page.locator('#sound-panel')).toBeHidden();
+  expect(errors).toEqual([]);
+});
+
+test('suara: duel berdetak dan penekanan terdengar',async({page})=>{
+  await start(page,1,'as',false);
+  for(let round=1;round<=6;round++){
+    for(let i=0;i<4;i++)await page.locator('#advance').click();
+    if(await page.locator('#needle').count())break;
+    await page.locator('#skip-reveal').click();await page.locator('#advance').click();
+  }
+  await expect(page.locator('#needle')).toBeVisible();await expect.poll(()=>heard(page)).toContain('synth:sfx-duel-detak');
+  await page.locator('[id^="duel-"]:is(button):enabled').first().click();await expect.poll(()=>heard(page)).toContain('synth:sfx-duel-kunci');
+});
+
+test('HP tegak meminta diputar dan menjeda waktu; mendatar melanjutkan',async({page},info)=>{
+  const errors=collectErrors(page),wide=page.viewportSize()!;await page.goto('/?qa=1');
+  await expect(page.locator('#rotate')).toBeHidden();
+  await page.locator('.start-button').click();await page.locator('#advance').click();
+  await expect(page.locator('#control-panel')).toContainText('Giliran Anda bicara');
+  await page.setViewportSize({width:390,height:844});await expect(page.locator('#rotate')).toBeVisible();
+  const before=await page.locator('#timer-value').textContent();await page.waitForTimeout(2300);
+  expect(await page.locator('#timer-value').textContent()).toBe(before);
+  await page.screenshot({path:info.outputPath('putar.png')});
+  await page.setViewportSize(wide);await expect(page.locator('#rotate')).toBeHidden();
+  await expect.poll(()=>page.locator('#timer-value').textContent()).not.toBe(before);
+  await page.setViewportSize({width:820,height:1180});await expect(page.locator('#rotate')).toBeVisible();
+  expect(errors).toEqual([]);
+});
+
+test('papan mengisi layar: seluruh peta terlihat dan label tidak bertumpuk',async({page},info)=>{
+  const sizes=info.project.name==='laptop'?[[1440,900],[1366,768],[1920,1080],[1280,720]]:[[844,390],[740,360],[915,412],[932,430],[956,440]];
+  await start(page,1);
+  for(const [width,height] of sizes){
+    await page.setViewportSize({width,height});await page.waitForTimeout(250);
+    const m=await page.evaluate(()=>{const a=document.querySelector('#board-area')!,p=window.__NUSA_PROJECT__!,nw=p(93.6,9.4),se=p(142.6,-14.4),boxes=[...document.querySelectorAll('.region')].map(e=>e.getBoundingClientRect());let overlaps=0;boxes.forEach((r,i)=>boxes.slice(i+1).forEach(q=>{if(r.left<q.right-1&&q.left<r.right-1&&r.top<q.bottom-1&&q.top<r.bottom-1)overlaps++;}));return{w:(se.x-nw.x)/a.clientWidth,h:(se.y-nw.y)/a.clientHeight,left:nw.x,overlaps};});
+    expect(m.w,`${width} lebar`).toBeGreaterThan(.9);expect(m.h,`${width} tinggi`).toBeGreaterThan(.7);expect(m.overlaps,`${width} label`).toBe(0);
+    if(info.project.name==='laptop')expect(m.left).toBeGreaterThanOrEqual(0);
+    console.log(width,height,JSON.stringify(m));
+  }
+});
+
+test('keunggulan label tampil di papan skor dan panel, Intel dan Logistik berfungsi',async({page},info)=>{
+  const errors=collectErrors(page);await page.goto('/?qa=1');await page.evaluate(()=>window.__THREE_GAME_TEST_HOOKS__!.setState('label-edges'));
+  const scores=page.locator('.faction-score');
+  await expect(scores.nth(0).locator('.edges i')).toHaveCount(2);await expect(scores.nth(2).locator('.edges i')).toHaveCount(1);await expect(scores.nth(1).locator('.edges')).toHaveCount(0);
+  const panel=page.locator('#control-panel');await expect(panel).toContainText('Unggul Logistik');
+  const spy=(await panel.locator('.edge').filter({hasText:'Unggul Intel'}).textContent())!;const [,token,place]=spy.match(/token (\d) di (.+) ronde ini/)!;
+  await page.screenshot({path:info.outputPath('label.png')});
+  const region=page.locator('.region').filter({has:page.locator('.region-title')}).filter({hasText:`Token ${token}`});await expect(region).toHaveCount(1);expect(await region.getAttribute('aria-label')).toContain(place);
+  for(const box of await scores.evaluateAll(list=>list.map(e=>e.scrollWidth-e.clientWidth)))expect(box).toBeLessThanOrEqual(0);
+  await page.locator('#rules-button').click();await expect(page.locator('.help-sheet')).toContainText('Keunggulan label');
   expect(errors).toEqual([]);
 });

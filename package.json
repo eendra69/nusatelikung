@@ -16,6 +16,7 @@
     "prep:image": "tsx scripts/prep-image.ts",
     "prep:model": "tsx scripts/prep-model.ts",
     "check:models": "tsx scripts/check-models.ts",
+    "pack:audio": "tsx scripts/pack-audio.ts",
     "bake:map": "tsx scripts/bake-map.ts"
   },
   "dependencies": {

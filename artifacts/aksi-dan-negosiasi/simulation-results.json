@@ -10,121 +10,145 @@
   },
   "gamesPerPresident": 1000,
   "totalGames": 5000,
-  "totalIndonesia": 1680,
-  "indonesiaPercent": 33.6,
+  "totalIndonesia": 1891,
+  "indonesiaPercent": 37.82,
   "factionPercent": {
-    "as": 18.11244979919679,
-    "china": 18.84538152610442,
-    "rusia": 35.140562248995984,
-    "aus": 27.901606425702813
+    "as": 19.379221614667095,
+    "china": 20.02251527822451,
+    "rusia": 30.524284335799294,
+    "aus": 30.073978771309104
   },
-  "elapsedSeconds": 29.3171642,
+  "labelHeldPercent": {
+    "Logistik": {
+      "as": 10.37,
+      "china": 9.686666666666667,
+      "rusia": 16.83,
+      "aus": 16.583333333333332,
+      "none": 46.53
+    },
+    "Intel": {
+      "as": 17.423333333333332,
+      "china": 14.853333333333333,
+      "rusia": 14.743333333333334,
+      "aus": 11.836666666666666,
+      "none": 41.14333333333333
+    },
+    "Dana": {
+      "as": 12.56,
+      "china": 26.963333333333335,
+      "rusia": 8.996666666666666,
+      "aus": 14.366666666666667,
+      "none": 37.11333333333334
+    }
+  },
+  "elapsedSeconds": 29.5833062,
   "rows": [
     {
       "president": "bebas-aktif",
       "games": 1000,
-      "indonesiaWins": 259,
-      "indonesiaPercent": 25.9,
-      "sharedPlayerWins": 11,
+      "indonesiaWins": 352,
+      "indonesiaPercent": 35.2,
+      "sharedPlayerWins": 7,
       "factionWins": {
-        "as": 119,
-        "china": 132.5,
-        "rusia": 278,
-        "aus": 211.5
+        "as": 138,
+        "china": 134,
+        "rusia": 184,
+        "aus": 192
       },
       "factionPercent": {
-        "as": 16.059379217273953,
-        "china": 17.881241565452093,
-        "rusia": 37.51686909581647,
-        "aus": 28.54251012145749
+        "as": 21.296296296296298,
+        "china": 20.679012345679013,
+        "rusia": 28.395061728395063,
+        "aus": 29.62962962962963
       }
     },
     {
       "president": "nasionalis",
       "games": 1000,
-      "indonesiaWins": 438,
-      "indonesiaPercent": 43.8,
-      "sharedPlayerWins": 9,
+      "indonesiaWins": 477,
+      "indonesiaPercent": 47.7,
+      "sharedPlayerWins": 10,
       "factionWins": {
-        "as": 111.83333333333334,
-        "china": 117.83333333333334,
-        "rusia": 179.33333333333334,
-        "aus": 153
+        "as": 99.5,
+        "china": 109,
+        "rusia": 160,
+        "aus": 154.5
       },
       "factionPercent": {
-        "as": 19.899169632265718,
-        "china": 20.966785290628707,
-        "rusia": 31.909845788849353,
-        "aus": 27.224199288256226
+        "as": 19.02485659655832,
+        "china": 20.84130019120459,
+        "rusia": 30.592734225621413,
+        "aus": 29.54110898661568
       }
     },
     {
       "president": "pragmatis",
       "games": 1000,
-      "indonesiaWins": 336,
-      "indonesiaPercent": 33.6,
-      "sharedPlayerWins": 15,
+      "indonesiaWins": 356,
+      "indonesiaPercent": 35.6,
+      "sharedPlayerWins": 11,
       "factionWins": {
-        "as": 129,
-        "china": 128,
-        "rusia": 227.5,
-        "aus": 179.5
+        "as": 114.5,
+        "china": 134.5,
+        "rusia": 192.5,
+        "aus": 202.5
       },
       "factionPercent": {
-        "as": 19.427710843373493,
-        "china": 19.27710843373494,
-        "rusia": 34.26204819277108,
-        "aus": 27.033132530120483
+        "as": 17.779503105590063,
+        "china": 20.885093167701864,
+        "rusia": 29.891304347826086,
+        "aus": 31.444099378881987
       }
     },
     {
       "president": "populis",
       "games": 1000,
-      "indonesiaWins": 295,
-      "indonesiaPercent": 29.5,
-      "sharedPlayerWins": 6,
+      "indonesiaWins": 328,
+      "indonesiaPercent": 32.8,
+      "sharedPlayerWins": 8,
       "factionWins": {
-        "as": 136.5,
-        "china": 126,
-        "rusia": 245,
-        "aus": 197.5
+        "as": 123.5,
+        "china": 133.5,
+        "rusia": 208,
+        "aus": 207
       },
       "factionPercent": {
-        "as": 19.361702127659573,
-        "china": 17.872340425531913,
-        "rusia": 34.751773049645394,
-        "aus": 28.01418439716312
+        "as": 18.37797619047619,
+        "china": 19.866071428571427,
+        "rusia": 30.952380952380953,
+        "aus": 30.803571428571427
       }
     },
     {
       "president": "koalisi-rapuh",
       "games": 1000,
-      "indonesiaWins": 352,
-      "indonesiaPercent": 35.2,
-      "sharedPlayerWins": 14,
+      "indonesiaWins": 378,
+      "indonesiaPercent": 37.8,
+      "sharedPlayerWins": 7,
       "factionWins": {
-        "as": 105,
-        "china": 121.33333333333333,
-        "rusia": 236.83333333333334,
-        "aus": 184.83333333333334
+        "as": 127,
+        "china": 111.5,
+        "rusia": 204.5,
+        "aus": 179
       },
       "factionPercent": {
-        "as": 16.203703703703702,
-        "china": 18.724279835390945,
-        "rusia": 36.54835390946502,
-        "aus": 28.52366255144033
+        "as": 20.418006430868168,
+        "china": 17.926045016077172,
+        "rusia": 32.87781350482315,
+        "aus": 28.778135048231512
       }
     }
   ],
   "method": "AI public-state only; plans/duels/pacts all seeded. No non-pact negotiation messages generated. Shared winners split one win equally. Seeds 100000..100999",
   "ruleChanges": [
     "Batas kemenangan Indonesia 5 wilayah (sebelumnya 4).",
-    "Koalisi Rapuh: token Indonesia 3,3,3,2,2 (sebelumnya 3,3,3,2)."
+    "Koalisi Rapuh: token Indonesia 3,3,3,2,2 (sebelumnya 3,3,3,2).",
+    "Logistik, Intel, dan Dana memberi keunggulan kepada pemain terbanyak tunggal dengan minimal dua wilayah."
   ],
   "inheritedRules": [
     "Nasionalis: captures only on rounds 3 and 6.",
     "Pragmatis: Indonesia tokens 3,3,2,2.",
     "Indonesia wins if holding at least five territories at the end of round 6."
   ],
-  "revision": "18 territories, three sectors, renamed factions, resource/port labels only. Threshold and one president preset retuned for the 18-territory map."
+  "revision": "18 territories, three sectors, renamed factions, resource labels give their single leader an edge, ports are labels only. Threshold and one president preset retuned for the 18-territory map."
 }

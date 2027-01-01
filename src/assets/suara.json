@@ -1,0 +1,50 @@
+{
+  "sfx-balon-meletus": [
+    395,
+    15089
+  ],
+  "sfx-benturan": [
+    15484,
+    17179
+  ],
+  "sfx-ditelikung": [
+    32663,
+    40585
+  ],
+  "sfx-genderang": [
+    73248,
+    17179
+  ],
+  "sfx-gertak-berhasil": [
+    90427,
+    23030
+  ],
+  "sfx-kalah": [
+    113457,
+    81127
+  ],
+  "sfx-menang": [
+    194584,
+    81127
+  ],
+  "sfx-pasang-token": [
+    275711,
+    8820
+  ],
+  "sfx-rebut": [
+    284531,
+    24702
+  ],
+  "musik-malam-terakhir": [
+    309233,
+    4314229
+  ],
+  "musik-pertempuran": [
+    4623462,
+    4302317
+  ],
+  "musik-strategi": [
+    8925779,
+    4270970
+  ]
+}
