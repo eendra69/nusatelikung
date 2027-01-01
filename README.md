@@ -6,6 +6,8 @@
 
 Seluruh Nusantara dalam satu papan: **18 wilayah, 3 sektor, Sulawesi sebagai pusat perebutan**, empat faksi fiktif, enam ronde, dan 1–4 manusia pada satu perangkat. AI mengisi kursi lain.
 
+**Main langsung di browser:** https://eendra69.github.io/nusatelikung/
+
 ## Menjalankan
 
 Butuh Node.js 22.12+ atau 24+. Buka PowerShell di folder ini:
@@ -23,6 +25,8 @@ npm run preview -- --open
 ```
 
 Buka http://127.0.0.1:4188. Server produksi selama pengerjaan sudah dijalankan pada alamat ini. `Mainkan.cmd` dapat dipakai untuk menjalankan server development dari folder proyek. `dist/` adalah situs statis dengan URL aset relatif; HTML dijalankan melalui server, bukan file://.
+
+Setiap perubahan di `main` dites, di-build, lalu ditayangkan ke GitHub Pages oleh `.github/workflows/deploy.yml`.
 
 ## Aksi dan negosiasi (revisi terbaru)
 
