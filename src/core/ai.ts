@@ -111,9 +111,12 @@ export function chooseRussiaSwap(observation:Observation,orders:Order[],backs:{f
   return best;
 }
 
+/** How likely an AI says yes to this player. Trust is public, so the screen may show it. */
+export const acceptChance=(trust:number)=>Math.max(0.12,Math.min(0.9,0.66+trust*0.1));
+
 export function aiReply(observation:Observation,from:Faction,kind:string,territory:number,seed=derivedSeed(observation.state.seed,observation.state.round,territory+FACTIONS.indexOf(from)*13+7)):{accepted:boolean;text:string} {
   const {faction,state}=observation,rng=new RNG(seed),trust=state.players.find(p=>p.id===faction)!.trust[from];
-  const accepted=rng.next()<Math.max(0.12,Math.min(0.9,0.66+trust*0.1));
+  const accepted=rng.next()<acceptChance(trust);
   const place=TERRITORIES[territory]?.short??'wilayah itu';
   if(trust<0&& !accepted)return {accepted,text:`${FACTION_META[faction].name}: Kami ingat pengkhianatan kalian. Tawaran ditolak.`};
   if(kind==='pakta')return {accepted,text:`${FACTION_META[faction].name}: ${accepted?'Pakta diterima. Kita tentukan pilihan diam-diam.':'Kami belum siap berpakta.'}`};

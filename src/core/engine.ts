@@ -88,9 +88,13 @@ export function completePlan(state:GameState,faction:Faction,orders:Order[],seed
   }
   return result;
 }
+/** Where Indonesia may place its tokens: its own regions and their neighbours. */
+export function indonesiaReach(state:GameState):Set<number> {
+  const own=state.lands.filter(l=>l.owner==='indonesia').map(l=>l.id);
+  return new Set([...own,...own.flatMap(id=>TERRITORIES[id].neighbors)]);
+}
 export function generateIndonesiaOrders(state:GameState,rng=new RNG(state.rng)):Order[] {
-  const own=state.lands.filter(l=>l.owner==='indonesia').map(l=>l.id), allowed=new Set(own);
-  for(const id of own)for(const n of TERRITORIES[id].neighbors)allowed.add(n);
+  const allowed=indonesiaReach(state);
   // With no foothold Indonesia cannot legally deploy. At fewer than four legal sites,
   // deploy only available tokens; never invent an illegal resurgence.
   const targets=rng.shuffle([...allowed]);

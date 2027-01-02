@@ -1,5 +1,5 @@
 import { TERRITORIES } from './core/data';
-import { createGame, INDONESIA_WIN_THRESHOLD, indonesiaCount, RESOURCE_RULES } from './core/engine';
+import { createGame, indonesiaReach, INDONESIA_WIN_THRESHOLD, indonesiaCount, RESOURCE_RULES } from './core/engine';
 import type { Faction, Order, Owner, Plans, President, Proposal, Token } from './core/types';
 
 /** One real round with a fixed seed and fixed rivals, so every lesson always plays out the same way. */
@@ -25,6 +25,7 @@ const regions = (ids: number[]) => ids.map(id => `[data-region="${id}"]`);
 const HOME = TERRITORIES.find(t => t.initialOwner === LESSON.seat)!, LIMIT = INDONESIA_WIN_THRESHOLD - 1, START = indonesiaCount(createGame(LESSON.seed, LESSON.president));
 
 /** Read before the practice round, in the side panel. What a page talks about is outlined on the screen. */
+const RAIDED = indonesiaReach(createGame(LESSON.seed));
 export const PAGES: Page[] = [
   {
     chapter: 0, title: 'Apa tujuan permainan?', targets: ['.id-warning'],
@@ -47,7 +48,8 @@ export const PAGES: Page[] = [
       row(a.label('Intel'), '<b>Intel:</b> mengintip satu token Indonesia.'),
       row(a.label('Dana'), `<b>Dana:</b> +${RESOURCE_RULES.fundPoints} poin.`),
       row(a.label('Pelabuhan'), '<b>Jangkar:</b> penanda pelabuhan, tanpa efek.'),
-      row('<i class="lesson-threat">⚔\uFE0E2</i>', '<b>Pedang:</b> dua pemain dapat menjangkau wilayah Anda.'),
+      row('<i class="lesson-threat">⚔\uFE0E2</i>', '<b>Tanda merah:</b> dua pemain dapat menyerang wilayah Anda.'),
+      row(`<i class="lesson-threat">⚔\uFE0E${a.emblem('indonesia')}</i>`, '<b>Tanda merah berlambang:</b> Indonesia dapat menyerangnya.'),
       row('<i class="lesson-glow"></i>', '<b>Bingkai kuning:</b> token boleh dipasang di sini.'))}`,
   },
   {
@@ -68,6 +70,12 @@ export const PAGES: Page[] = [
     html: a => `<p><b>Total tertinggi menang.</b> Pemilik wilayah biasanya mendapat bonus bertahan +1, bahkan tanpa token.</p><div class="lesson-sum"><div>${a.emblem('as')}<span>Penyerang</span><b>3</b></div><em>lawan</em><div>${a.emblem('indonesia')}<span>Pemilik</span><b>1 + 1 = 2</b></div></div><p class="lesson-result">3 lebih besar dari 2, jadi penyerang merebut wilayah.</p>${rows(
       row('=', '<b>Dua pemain seri:</b> diputuskan lewat duel ketepatan.'),
       row('=', '<b>Seri dengan Indonesia:</b> pemilik lama bertahan. Hanya Perlawanan yang menang seri ini.'))}`,
+  },
+  {
+    chapter: 2, title: 'Indonesia menyerang balik', targets: regions([HOME.id, ...HOME.neighbors.filter(id => RAIDED.has(id))]),
+    html: a => `<p>Indonesia juga memasang token setiap ronde, biasanya <b>3, 3, 2, 1</b>. Tempatnya acak: di wilayahnya sendiri atau <b>wilayah tetangganya, termasuk milik Anda</b>.</p><div class="lesson-sum"><div>${a.emblem('indonesia')}<span>Indonesia</span><b>3</b></div><em>lawan</em><div>${a.emblem('as')}<span>Anda</span><b>2 + 1 = 3</b></div></div><p class="lesson-result">Seri, jadi Anda sebagai pemilik bertahan.</p>${rows(
+      row(`<i class="lesson-threat">⚔\uFE0E${a.emblem('indonesia')}</i>`, '<b>Tanda ini di kartu wilayah Anda:</b> Indonesia dapat menyerangnya ronde ini.'),
+      row('1', '<b>Tanpa token</b> wilayah Anda biasanya hanya bernilai 1. Token 2 atau 3 Indonesia merebutnya kembali.'))}`,
   },
   {
     chapter: 3, title: 'Enam tahap setiap ronde', targets: ['#phase-strip'],
@@ -108,7 +116,7 @@ export const STEPS: Step[] = [
   { title: 'Janji tidak mengikat', text: 'Dengan kartu di panel, Anda juga bisa berjanji, mengajak, atau mengancam. Siapa pun boleh ingkar, tetapi lawan mengingatnya.', show: '.deal-kinds', targets: go, done: v => v.phase !== 'nego' },
   lay(carrier, 'Serang dengan token 3', 'Ketuk kapal induk, lalu Kaltim yang menyala. Boleh juga diseret. Total tertinggi merebut wilayah.'),
   lay(jet, 'Rebut wilayah kosong', 'Wilayah tanpa token tetap bertahan dengan nilai 1. Jet bernilai 2 cukup jika Malut tidak dijaga.'),
-  lay(boat, 'Jaga rumah', 'Pemilik mendapat bonus bertahan +1. Kapal patroli di Sulut menjadi 1 + 1 = 2.'),
+  lay(boat, 'Jaga rumah', 'Pemilik mendapat bonus bertahan +1. Kapal patroli di Sulut menjadi 1 + 1 = 2. Tanda merah di kartunya berarti Indonesia dapat menyerang balik.'),
   lay(bluff, 'Pasang Gertak', 'Balon ini bernilai 0, tetapi memberi 1 poin jika bertemu token 3 pemain lain. Taruh di Sulsel, wilayah yang diincar banyak pihak.'),
   { title: 'Setia atau khianat?', text: 'Sama-sama setia: +1. Khianat sendirian: +2. Sama-sama khianat: −1. Pilih diam-diam, lalu kunci token Anda.', targets: () => ['.pact-choice', '#advance'], done: v => v.phase !== 'place' },
   { title: 'Semua token tertutup', text: 'Kini terlihat siapa mengincar wilayah mana, tetapi bukan angkanya. Konsorsium boleh menukar dua tokennya. Buka semua token.', targets: go, done: v => v.phase !== 'russia' },

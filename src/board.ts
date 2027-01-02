@@ -38,7 +38,7 @@ export const ICONS: Record<Owner, string> = { as: '▲', china: '◆', rusia: '�
 export interface Counter { owner: Owner; text: string; say: string }
 export interface Mark { counters?: Counter[]; note?: string }
 /** What the seat on screen should notice: its own regions, how many rivals can reach them, and regions that just changed hands. */
-export interface Outlook { mine: Owner | null; threats: Record<number, number>; taken: number[] }
+export interface Outlook { mine: Owner | null; threats: Record<number, number>; raids: number[]; taken: number[] }
 const SURFACE = new THREE.Plane(new THREE.Vector3(0, 1, 0), -.08);
 export class Board {
   scene = new THREE.Scene();
@@ -133,7 +133,7 @@ export class Board {
     });
     SEA_ROUTES.forEach((r,i)=>{const s=SEA_LABELS[r.name],p=new THREE.Vector3(toBoard(s[0],s[1])[0],.1,toBoard(s[0],s[1])[1]).project(this.camera),n=this.routeLabels[i].style;n.left=`${(p.x+1)*w/2}px`;n.top=`${(-p.y+1)*h/2}px`;n.setProperty('--tilt',`${s[2]}deg`);});
   }
-  update(state: GameState, legal: number[], selected: number | null, marks: Record<number, Mark> = {}, outlook: Outlook = { mine: null, threats: {}, taken: [] }) {
+  update(state: GameState, legal: number[], selected: number | null, marks: Record<number, Mark> = {}, outlook: Outlook = { mine: null, threats: {}, raids: [], taken: [] }) {
     const u=this.terrain.uniforms; u.selected.value=selected??-1;
     MAP.forEach((_,id) => {
       const flag=this.flags[id], owner=state.lands.find(l=>l.id===id)!.owner, color=new THREE.Color(COLORS[owner]);
@@ -141,14 +141,14 @@ export class Board {
       u.tint.value[id].set(color.r,color.g,color.b,owner==='indonesia'?0:.72); u.legal.value[id]=legal.includes(id)?1:0;
       if(flag){flag.clothPaint.color.copy(color);flag.basePaint.color.copy(color).multiplyScalar(.85);flag.setEmblem(emblemTexture(owner));}
       const label=this.labels[id]; label.classList.toggle('legal',legal.includes(id)); label.classList.toggle('selected',selected===id);
-      const mark=marks[id]??{},counters=mark.counters??[],threat=outlook.threats[id]??0;
+      const mark=marks[id]??{},counters=mark.counters??[],threat=outlook.threats[id]??0,raid=outlook.raids.includes(id);
       label.classList.toggle('mine',owner===outlook.mine); label.classList.toggle('foreign',owner==='indonesia'); label.classList.toggle('taken',outlook.taken.includes(id)); label.classList.toggle('contested',counters.length>1);
       const name=owner==='indonesia'?'Indonesia':FACTION_META[owner].name;const t=MAP[id];
-      label.style.setProperty('--owner',COLORS[owner]); label.setAttribute('aria-label',`${id+1}. ${t.name}, ${name}, ${t.sector}, ${t.resource}${t.port?', pelabuhan':''}${legal.includes(id)?', penempatan sah':''}${threat?`, terjangkau ${threat} pemain lain`:''}${counters.map(c=>`, ${c.say}`).join('')}`);
+      label.style.setProperty('--owner',COLORS[owner]); label.setAttribute('aria-label',`${id+1}. ${t.name}, ${name}, ${t.sector}, ${t.resource}${t.port?', pelabuhan':''}${legal.includes(id)?', penempatan sah':''}${raid?', bisa diserang Indonesia':''}${threat?`, terjangkau ${threat} pemain lain`:''}${counters.map(c=>`, ${c.say}`).join('')}`);
       // Rewritten only on change, so the icons do not flicker on every update.
       const write=(cls:string,html:string)=>{const e=label.querySelector<HTMLElement>(cls)!;if(e.dataset.html!==html){e.dataset.html=html;e.innerHTML=html;}};
       const row=counters.map(c=>`<i class="counter" style="--owner:${COLORS[c.owner]}"><span class="sr">${c.say}</span><span aria-hidden="true">${c.text}</span></i>`).join('');
-      write('.owner-coin',emblem(owner,ICONS[owner])); write('.region-alert',threat?`⚔\uFE0E${threat}`:'');
+      write('.owner-coin',emblem(owner,ICONS[owner])); write('.region-alert',raid||threat?`⚔\uFE0E${raid?emblem('indonesia',ICONS.indonesia):''}${threat?`${raid?'+':''}${threat}`:''}`:'');
       write('.region-detail',row||mark.note||`${mapIcon(t.resource)} ${t.resource}`); write('.region-compact',row||mapIcon(t.resource,t.resource.charAt(0)));
       label.title=`${id+1}. ${t.name} — ${counters.map(c=>c.say).join(', ')||mark.note||name} · ${t.resource}${t.port?' · Pelabuhan':''}`;
     });

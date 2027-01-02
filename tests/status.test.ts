@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
-import { createGame, finalWinners, indonesiaCount, legalTerritories, scoreGame } from '../src/core/engine';
+import { createGame, finalWinners, generateIndonesiaOrders, indonesiaCount, legalTerritories, scoreGame } from '../src/core/engine';
 import { FACTIONS, type Owner } from '../src/core/types';
-import { byRank, goalBoxes, parts, ranking, SECTORS, sectorView, threats } from '../src/status';
+import { byRank, goalBoxes, parts, raids, ranking, SECTORS, sectorView, threats } from '../src/status';
 
 const give = (owner: Owner, ids: number[], s = createGame(5)) => { for (const id of ids) s.lands[id].owner = owner; return s; };
 describe('indikator status', () => {
@@ -20,6 +20,12 @@ describe('indikator status', () => {
   it('ancaman hanya untuk wilayah sendiri dan sesuai jangkauan lawan', () => {
     const s = give('china', [9], give('as', [10])), t = threats(s, 'as');
     expect(Object.keys(t).map(Number)).toEqual([10, 11]); expect(t[10]).toBe(FACTIONS.filter(f => f !== 'as' && legalTerritories(s, f).includes(10)).length); expect(t[10]).toBeGreaterThan(0);
+  });
+  it('ancaman Indonesia cocok dengan tempat tokennya benar-benar jatuh', () => {
+    const s = give('as', [0, 9, 10, 11, 12]), marked = raids(s, 'as'), hit = new Set<number>();
+    for (let i = 0; i < 400; i++) { s.rng = i * 7919 + 1; for (const o of generateIndonesiaOrders(s)) if (s.lands[o.territory].owner === 'as') hit.add(o.territory); }
+    expect([...hit].sort((a, b) => a - b)).toEqual(marked); expect(marked.length).toBeGreaterThan(0);
+    expect(raids(give('as', s.lands.map(l => l.id)), 'as')).toEqual([]);
   });
   it('batang poin menjumlahkan sumbernya', () => { const s = give('as', [1, 4, 5, 6]); s.players[0].bluffPoints = 2; const x = scoreGame(s)[0]; expect(parts(x).reduce((a, [, n]) => a + n, 0)).toBe(x.total); });
 });

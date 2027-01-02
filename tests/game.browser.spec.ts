@@ -34,7 +34,7 @@ test('1 manusia: enam ronde, klik & seret token, negosiasi, hasil dan main lagi'
     await expect(page.locator('#control-panel h2')).toHaveText('Kabar Istana');await page.locator('#advance').click();
     if(round===1){
       for(const kind of ['janji','ancam','ajak']){await page.locator('[data-target="china"]').click();await page.locator(`[data-kind="${kind}"]`).click();await page.locator('#nego-land').selectOption('1');await page.locator('#send-message').click();}
-      await expect(page.locator('.chat-log')).toContainText('mengajak');
+      await expect(page.locator('.chat-log')).toContainText('mengajak');await expect(page.locator('.deal-effect')).toContainText('tidak berpengaruh');
     }else{await page.locator('[data-kind="pakta"]').click();await page.locator('#send-message').click();}
     await page.locator('#advance').click();
     if(round===1){
@@ -218,14 +218,15 @@ test('tutorial menjelaskan empat bab lalu menuntun satu ronde sampai ronde 2',as
   const onward=async()=>{const b=page.locator('#page-next');for(let n=0;n<6&&(await b.textContent())!.includes('Baca terus');n++){await b.click();await page.waitForTimeout(80);}await b.click();};
   const panel=page.locator('#control-panel'),heading=panel.locator('h2'),seen:string[]=[];
   await expect(page.locator('#stage-card .dispatch')).toHaveCount(0);await expect(page.locator('#coach')).toBeHidden();
-  for(let i=1;i<=9;i++){
-    await expect(panel.locator('.lesson-top')).toContainText(`${i} / 9`);seen.push((await panel.locator('[aria-current]').textContent())!);
+  for(let i=1;i<=10;i++){
+    await expect(panel.locator('.lesson-top')).toContainText(`${i} / 10`);seen.push((await panel.locator('[aria-current]').textContent())!);
     expect(await panel.evaluate(e=>e.scrollWidth-e.clientWidth)).toBeLessThanOrEqual(0);
     if(i===6)await expect.poll(()=>panel.locator('.mini').evaluateAll(list=>list.filter(e=>(e as HTMLImageElement).naturalWidth>1).length)).toBe(4);
     await page.screenshot({path:info.outputPath(`bab-${i}.png`)});
-    if(i===4){await panel.getByLabel('Halaman sebelumnya').click();await expect(panel.locator('.lesson-top')).toContainText('3 / 9');await onward();}
+    if(i===4){await panel.getByLabel('Halaman sebelumnya').click();await expect(panel.locator('.lesson-top')).toContainText('3 / 10');await onward();}
     if(i===7)await expect(page.locator('.region.coach-target')).toHaveCount(4);
-    if(i<9)await onward();
+    if(i===9)await expect(panel).toContainText('termasuk milik Anda');
+    if(i<10)await onward();
   }
   expect([...new Set(seen)]).toEqual(['1. Tujuan','2. Papan','3. Token','4. Giliran']);
   await page.locator('[data-region="11"]').click();await expect(heading).toHaveText('Enam tahap setiap ronde');
@@ -317,7 +318,7 @@ test('HP tegak meminta diputar dan menjeda waktu; mendatar melanjutkan',async({p
   const errors=collectErrors(page),wide=page.viewportSize()!;await page.goto('/?qa=1');
   await expect(page.locator('#rotate')).toBeHidden();
   await page.locator('.start-button').click();await page.locator('#advance').click();
-  await expect(page.locator('#control-panel')).toContainText('Giliran Anda bicara');
+  await expect(page.locator('#control-panel')).toContainText('Ajukan tawaran');
   await page.setViewportSize({width:390,height:844});await expect(page.locator('#rotate')).toBeVisible();
   const before=await page.locator('#timer-value').textContent();await page.waitForTimeout(2300);
   expect(await page.locator('#timer-value').textContent()).toBe(before);
@@ -366,4 +367,25 @@ test('indikator status: peringkat, sektor, target, dan wilayah sendiri terbaca d
   await page.locator('#skip-reveal').click();await expect(page.locator('.ladder li')).toHaveCount(4);await expect(page.locator('.ladder li.mine')).toContainText('Anda');
   await expect(page.locator('.moves li')).toHaveCount(await page.locator('.region.taken').count());await fits('skor');await page.screenshot({path:info.outputPath('skor.png')});
   expect(errors).toEqual([]);
+});
+
+test('negosiasi menjelaskan langkah, akibat, dan kesepakatan, lalu peta menandai ancaman Indonesia',async({page},info)=>{
+  const errors=collectErrors(page);await page.goto('/?qa=1');await page.locator('[name="timer"]').uncheck();await page.locator('.start-button').click();await page.locator('#advance').click();
+  const panel=page.locator('#control-panel'),effect=page.locator('.deal-effect'),fits=async()=>expect(await panel.evaluate(e=>e.scrollWidth-e.clientWidth)).toBeLessThanOrEqual(0);
+  await expect(page.locator('.agreements')).toContainText('Belum ada');await expect(page.locator('.proposal .effects li')).toHaveCount(2*await page.locator('.proposal').count());
+  await expect(page.locator('.region.mine .region-alert .emblem')).toHaveCount(1);await expect(page.locator('.region.mine')).toHaveAttribute('aria-label',/bisa diserang Indonesia/);
+  // Keep asking until someone signs. Every refusal and every yes must be readable.
+  for(const f of ['china','rusia','aus'])for(let i=0;i<3;i++){
+    if(await page.locator('.agreements li.pakta').count())break;
+    await page.locator(`[data-target="${f}"]`).click();if(await page.locator('[data-kind="pakta"]').getAttribute('aria-disabled'))break;
+    await page.locator('[data-kind="pakta"]').click();await expect(effect).toContainText('dikhianati');await fits();
+    await page.locator('#send-message').click();await expect(page.locator('.chat-log p:last-child')).toContainText(/setuju|menolak/);
+  }
+  await expect(page.locator('.agreements li.pakta')).toHaveCount(1);await expect(page.locator('.deal-targets')).toContainText('Pakta Anda');await expect(page.locator('.proposal').filter({hasText:'Mari buat Pakta'})).toHaveCount(0);
+  await expect(page.locator('[data-kind="pakta"]')).toHaveAttribute('aria-pressed','false');await page.locator('[data-kind="pakta"]').click({force:true});await expect(page.locator('#toast')).toContainText('sudah terikat');
+  for(const kind of ['janji','ajak','ancam']){await page.locator(`[data-kind="${kind}"]`).click();await expect(effect.locator('.place-name').first()).toBeVisible();await expect(page.locator('.region.selected')).toHaveCount(1);await fits();}
+  await panel.evaluate(e=>{e.scrollTop=0;});await page.screenshot({path:info.outputPath('nego-atas.png')});
+  await page.locator('.deal-targets').evaluate(e=>e.scrollIntoView());await page.screenshot({path:info.outputPath('nego-tengah.png')});
+  await page.locator('.chat-log').evaluate(e=>e.scrollIntoView({block:'center'}));await page.screenshot({path:info.outputPath('nego-bawah.png')});
+  await page.locator('#advance').click();await expect(page.locator('.pact-info .pact-table')).toBeVisible();await fits();expect(errors).toEqual([]);
 });

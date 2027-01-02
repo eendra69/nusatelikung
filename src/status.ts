@@ -1,5 +1,5 @@
 import { TERRITORIES } from './core/data';
-import { INDONESIA_WIN_THRESHOLD, legalTerritories, sectorLeader } from './core/engine';
+import { INDONESIA_WIN_THRESHOLD, indonesiaReach, legalTerritories, sectorLeader } from './core/engine';
 import { FACTIONS, type Faction, type GameState, type Owner, type Score } from './core/types';
 
 /** Regions Indonesia may still hold when the players win. */
@@ -20,6 +20,11 @@ export function sectorView(state: GameState, sector: string) {
 export function threats(state: GameState, me: Owner): Record<number, number> {
   const reach = FACTIONS.filter(f => f !== me).map(f => new Set(legalTerritories(state, f)));
   return Object.fromEntries(state.lands.filter(l => l.owner === me).map(l => [l.id, reach.filter(r => r.has(l.id)).length]));
+}
+/** Regions of one player that Indonesia can strike this round. Public information. */
+export function raids(state: GameState, me: Owner): number[] {
+  const reach = indonesiaReach(state);
+  return state.lands.filter(l => l.owner === me && reach.has(l.id)).map(l => l.id);
 }
 /** One box per region: what Indonesia may keep, what still has to be taken, and what is already gone. */
 export const goalBoxes = (count: number) => Array.from({ length: TERRITORIES.length }, (_, i) => i >= count ? 'gone' : i < LIMIT ? 'keep' : 'take');
