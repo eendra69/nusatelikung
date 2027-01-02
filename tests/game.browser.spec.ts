@@ -211,12 +211,25 @@ test('mengeklik daratan di peta memilih wilayahnya, laut dan negara tetangga tid
   expect(errors).toEqual([]);
 });
 
-test('latihan satu ronde menuntun sampai skor lalu berlanjut ke ronde 2',async({page})=>{
+test('tutorial menjelaskan empat bab lalu menuntun satu ronde sampai ronde 2',async({page},info)=>{
   const errors=collectErrors(page),title=page.locator('#coach h3'),next=page.locator('[data-coach="next"]');
   await page.goto('/?qa=1');await page.locator('[name="reduced"]').check();await page.locator('#start-tutorial').click();
-  await expect(title).toHaveText('Anda memimpin Koalisi Utara');
-  await page.locator('#advance').click();await expect(page.locator('#control-panel h2')).toHaveText('Kabar Istana');
-  await next.click();await page.locator('#advance').click();
+  // On a small screen the button first scrolls through the page, so nothing is skipped unread.
+  const onward=async()=>{const b=page.locator('#page-next');for(let n=0;n<6&&(await b.textContent())!.includes('Baca terus');n++){await b.click();await page.waitForTimeout(80);}await b.click();};
+  const panel=page.locator('#control-panel'),heading=panel.locator('h2'),seen:string[]=[];
+  await expect(page.locator('#stage-card .dispatch')).toHaveCount(0);await expect(page.locator('#coach')).toBeHidden();
+  for(let i=1;i<=9;i++){
+    await expect(panel.locator('.lesson-top')).toContainText(`${i} / 9`);seen.push((await panel.locator('[aria-current]').textContent())!);
+    expect(await panel.evaluate(e=>e.scrollWidth-e.clientWidth)).toBeLessThanOrEqual(0);
+    if(i===6)await expect.poll(()=>panel.locator('.mini').evaluateAll(list=>list.filter(e=>(e as HTMLImageElement).naturalWidth>1).length)).toBe(4);
+    await page.screenshot({path:info.outputPath(`bab-${i}.png`)});
+    if(i===4){await panel.getByLabel('Halaman sebelumnya').click();await expect(panel.locator('.lesson-top')).toContainText('3 / 9');await onward();}
+    if(i===7)await expect(page.locator('.region.coach-target')).toHaveCount(4);
+    if(i<9)await onward();
+  }
+  expect([...new Set(seen)]).toEqual(['1. Tujuan','2. Papan','3. Token','4. Giliran']);
+  await page.locator('[data-region="11"]').click();await expect(heading).toHaveText('Enam tahap setiap ronde');
+  await onward();await expect(heading).toHaveText('Kabar Istana');await expect(page.locator('#coach')).toContainText('Tahap 1 dari 6');
   await page.locator('#advance').click();await expect(title).toHaveText('Terima Pakta');
   await page.locator('.proposal [data-yes]').click();await page.locator('#advance').click();
   await page.locator('[data-token="0"]').click();await expect(page.locator('.token.chosen')).toHaveCount(0);

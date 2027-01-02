@@ -6,7 +6,7 @@
 
 Seluruh Nusantara dalam satu papan: **18 wilayah, 3 sektor, Sulawesi sebagai pusat perebutan**, empat faksi fiktif, enam ronde, dan 1–4 manusia pada satu perangkat. AI mengisi kursi lain.
 
-**Main langsung di browser:** https://eendra69.github.io/nusatelikung/. Baru pertama kali? Tekan **Latihan satu ronde** di menu.
+**Main langsung di browser:** https://eendra69.github.io/nusatelikung/. Baru pertama kali? Tekan **Tutorial: belajar bermain** di menu.
 
 ## Menjalankan
 
@@ -36,7 +36,7 @@ Setiap perubahan di `main` dites, di-build, lalu ditayangkan ke GitHub Pages ole
 - **Peta lebih terbaca.** Wilayah Indonesia berwarna alami, wilayah faksi memakai warna faksi. Panel wilayah menampilkan bonus bertahan dan siapa yang bisa menjangkaunya.
 - **Peta relief.** Garis pantai asli dari Natural Earth 1:10m (domain publik, lewat paket `world-atlas`), dipanggang menjadi tekstur di `src/assets/map/` oleh `npm run bake:map`. Batas 18 wilayah adalah batas permainan yang disederhanakan, bukan batas administratif resmi.
 - **Tampilan meja atlas.** Seluruh layar memakai satu bahasa: bingkai kayu, kertas, dan kuningan. Satu bilah atas memuat fase, ronde, jumlah wilayah Indonesia, dan timer. Tombol utama selalu menempel di bawah panel. Token dipilih dari gambar miniaturnya sendiri, Kabar Istana tampil sebagai surat, duel memakai piringan jarum, dan sikap Pakta dibuka sebagai kartu yang berbalik. Warna dan ukuran diatur di awal `src/styles.css`.
-- **Latihan satu ronde.** Tutorial interaktif di papan sungguhan: 14 langkah singkat dari Kabar Istana sampai skor, dengan seed dan langkah lawan yang tetap (`src/tutorial.ts`). Hanya tombol yang sedang diajarkan yang aktif. Setelah selesai, permainannya dapat dilanjutkan ke ronde 2.
+- **Tutorial.** Empat bab bergambar (Tujuan, Papan, Token, Giliran) menjelaskan dasarnya sambil menandai bagian papan yang dibahas, lalu satu ronde praktik terpandu dari Kabar Istana sampai skor, dengan seed dan langkah lawan yang tetap (`src/tutorial.ts`). Hanya tombol yang sedang diajarkan yang aktif. Setelah selesai, permainannya dapat dilanjutkan ke ronde 2.
 - **Gambar antarmuka.** `logo-`, `latar-menu`, `bingkai-kabar-istana`, `pakta-punggung`, `ikon-pakta`, `serah-perangkat`, `piringan-duel`, `tekstur-kayu`, `tekstur-kertas`, dan `hasil-*` juga dikenali dari namanya di `src/assets/ui/`.
 - **Gambar 2D.** Gambar di `src/assets/ui/` dikenali dari namanya: `lambang-<faksi>.webp` tampil di papan skor, kartu pertempuran, dan bendera; `punggung-<faksi>.webp` tampil di cakram token; `kemampuan-<faksi>.webp` tampil di kotak kemampuan dan panduan; `ikon-logistik`, `ikon-dana`, `ikon-intel`, dan `ikon-pelabuhan` tampil di label peta dan detail wilayah. `presiden-<nama>.webp` tampil di Kabar Istana; `kartu-janji`, `kartu-ancaman`, `kartu-ajakan`, dan `kartu-pakta` tampil di negosiasi; `pakta-setia` dan `pakta-khianat` tampil di pilihan Pakta dan pengumuman hasilnya. Nama faksi: `koalisi-utara`, `perlawanan`, `konsorsium`, `koalisi-selatan`, `indonesia`. Gambar yang belum ada diganti simbol. Untuk memasang gambar berlatar magenta atau hijau polos, atau gambar penuh seperti kartu dan potret: `npm run prep:image -- "sumber.png" lambang-indonesia`.
 - **Asal model 3D.** `kapal-induk` dan `jet` dibuat dengan Tripo; `kapal-patroli`, `balon-gertak`, dan `balon-kempis` dipasang dari berkas GLB Blender. `cakram-token`, `bendera`, `benteng`, `dermaga`, `mercusuar`, dan `pohon` dibuat oleh `tools/blender/build.py` (gaya RanpuR: Cincin Api 2112, tanpa menyalin berkasnya). Buat ulang dengan `npm run build:models` atau satu saja, misalnya `npm run build:models -- benteng`. Perlu Blender 5; atur letaknya lewat variabel `BLENDER`.
@@ -104,7 +104,7 @@ npm run test:browser
 
 `--games=1000` menjalankan 1.000 permainan untuk masing-masing lima presiden. Hasil terbaru tersimpan di artifacts/aksi-dan-negosiasi/ sehingga hasil peta 12 tetap tersimpan sebagai sejarah.
 
-**110 tes aturan, peta, model, latihan, dan suara serta 41 tes browser lulus.** Simulasi 5.000 permainan antar-AI menghasilkan kemenangan Indonesia **37,8%** (33,6% sebelum ada keunggulan label), dengan 32,8–47,7% untuk tiap presiden. Pembagian kemenangan pemain: Koalisi Utara 19,4%; Perlawanan 20,0%; Konsorsium 30,5%; Koalisi Selatan 30,1%. Tiap label dipegang seorang pemain pada 55–62% ronde.
+**113 tes aturan, peta, model, latihan, dan suara serta 41 tes browser lulus.** Simulasi 5.000 permainan antar-AI menghasilkan kemenangan Indonesia **37,8%** (33,6% sebelum ada keunggulan label), dengan 32,8–47,7% untuk tiap presiden. Pembagian kemenangan pemain: Koalisi Utara 19,4%; Perlawanan 20,0%; Konsorsium 30,5%; Koalisi Selatan 30,1%. Tiap label dipegang seorang pemain pada 55–62% ronde.
 
 Semua faksi di bawah target 32%. Konsorsium sebelumnya 38,3% karena dapat memindahkan Gertak setelah melihat semua punggung token, sehingga mendapat sekitar dua kali poin Gertak pemain lain. Kini Gertak tidak ikut ditukar, dan wilayah awal Riau–Kepri tidak memberi Konsorsium bonus bertahan. Simulasi tidak memuat pesan negosiasi dan tidak mengukur keseruan.
 

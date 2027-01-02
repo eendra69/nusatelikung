@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
-import { createGame, generateIndonesiaOrders, indonesiaCount, resolveRound, scoreGame, validatePlan } from '../src/core/engine';
+import { createGame, generateIndonesiaOrders, INDONESIA_WIN_THRESHOLD, indonesiaCount, resolveRound, scoreGame, validatePlan } from '../src/core/engine';
 import { FACTIONS, type Plans } from '../src/core/types';
-import { LESSON } from '../src/tutorial';
+import { CHAPTERS, LESSON, PAGES, type LessonArt } from '../src/tutorial';
 
 const plans: Plans = { as: LESSON.orders, ...LESSON.rivals };
 const play = (choiceA: 'setia' | 'khianat') => resolveRound(createGame(LESSON.seed, LESSON.president), plans, [{ a: 'as', b: 'rusia', choiceA, choiceB: 'setia' }], () => { throw new Error('Latihan tidak boleh berisi duel.'); });
@@ -24,5 +24,22 @@ describe('latihan', () => {
   });
   it('memberi 2 poin jika pemain berkhianat sendirian', () => {
     expect(scoreGame(play('khianat').state).find(s => s.faction === 'as')!.pactPoints).toBe(2);
+  });
+});
+
+describe('penjelasan sebelum praktik', () => {
+  const art: LessonArt = { token: t => `[${t}]`, emblem: o => o, symbol: o => o, name: o => o, label: w => w }, html = PAGES.map(p => p.html(art));
+  it('membahas keempat bab secara berurutan', () => {
+    expect([...new Set(PAGES.map(p => p.chapter))]).toEqual(CHAPTERS.map((_, i) => i));
+    expect(PAGES.map(p => p.chapter)).toEqual(PAGES.map(p => p.chapter).sort());
+  });
+  it('memakai angka yang sama dengan aturan', () => {
+    expect(html[0]).toContain(`dari ${indonesiaCount(createGame(1))} wilayah`); expect(html[0]).toContain(`${INDONESIA_WIN_THRESHOLD - 1} atau kurang`);
+    const sample = resolveRound(createGame(LESSON.seed, LESSON.president), plans, []).result.battles.find(b => b.territory === 9)!;
+    expect(sample.totals).toMatchObject({ as: 3, indonesia: 2 });
+  });
+  it('menjelaskan keempat token dan keenam tahap', () => {
+    for (const t of [0, 1, 2, 3]) expect(html.join('')).toContain(`[${t}]`);
+    for (const s of ['Kabar Istana', 'Nego', 'Pasang token', 'Tukar Konsorsium', 'Buka', 'Skor']) expect(html.at(-1)).toContain(`<b>${s}</b>`);
   });
 });
