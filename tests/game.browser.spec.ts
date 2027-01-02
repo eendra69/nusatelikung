@@ -146,7 +146,7 @@ test('sentuhan memilih token dan wilayah pada HP',async({page},info)=>{
   expect(regions.every(r=>r.w>=44&&r.h>=44)).toBeTruthy();expect(errors).toEqual([]);
 });
 
-test('Nusantara menampilkan 18 wilayah, enam pelabuhan, posisi awal dan pusat Sulawesi',async({page})=>{
+test('Nusantara menampilkan 18 wilayah, enam pelabuhan, posisi awal dan pusat Sulawesi',async({page},info)=>{
   const errors=collectErrors(page);await start(page,1);
   await expect(page.locator('.region')).toHaveCount(18);await expect(page.locator('.port-mark')).toHaveCount(6);
   await expect(page.locator('.sea-label')).toHaveCount(4);
@@ -156,7 +156,7 @@ test('Nusantara menampilkan 18 wilayah, enam pelabuhan, posisi awal dan pusat Su
   await expect(page.locator('[data-region="1"]')).toHaveAttribute('aria-label',/Riau–Kepri, Konsorsium/);
   await page.locator('[data-region="10"]').click();
   await expect(page.locator('.land-info')).toContainText('Pusat perebutan');
-  await expect(page.locator('.land-info')).toContainText('6 sambungan');
+  await expect(page.locator('.land-info')).toContainText('6 sambungan');await expect(page.locator('.region.neighbor')).toHaveCount(6);await page.screenshot({path:info.outputPath('tetangga.png')});
   await expect(page.locator('.land-info')).toContainText('Logistik');
   await expect(page.locator('.land-info')).toContainText('Pelabuhan');
   await expect(page.locator('.land-info')).toContainText('Selat Makassar');
@@ -224,7 +224,7 @@ test('tutorial menjelaskan empat bab lalu menuntun satu ronde sampai ronde 2',as
     if(i===6)await expect.poll(()=>panel.locator('.mini').evaluateAll(list=>list.filter(e=>(e as HTMLImageElement).naturalWidth>1).length)).toBe(4);
     await page.screenshot({path:info.outputPath(`bab-${i}.png`)});
     if(i===4){await panel.getByLabel('Halaman sebelumnya').click();await expect(panel.locator('.lesson-top')).toContainText('3 / 10');await onward();}
-    if(i===7)await expect(page.locator('.region.coach-target')).toHaveCount(4);
+    if(i===7){await expect(page.locator('.region.coach-target')).toHaveCount(4);await expect(page.locator('.region.neighbor')).toHaveCount(3);}
     if(i===9)await expect(panel).toContainText('termasuk milik Anda');
     if(i<10)await onward();
   }

@@ -38,7 +38,7 @@ export const ICONS: Record<Owner, string> = { as: '▲', china: '◆', rusia: '�
 export interface Counter { owner: Owner; text: string; say: string }
 export interface Mark { counters?: Counter[]; note?: string }
 /** What the seat on screen should notice: its own regions, how many rivals can reach them, and regions that just changed hands. */
-export interface Outlook { mine: Owner | null; threats: Record<number, number>; raids: number[]; taken: number[] }
+export interface Outlook { mine: Owner | null; threats: Record<number, number>; raids: number[]; taken: number[]; /** Region whose neighbours are shown. */ links: number | null }
 const SURFACE = new THREE.Plane(new THREE.Vector3(0, 1, 0), -.08);
 export class Board {
   scene = new THREE.Scene();
@@ -129,18 +129,18 @@ export class Board {
       const ax=(p.x+1)*w/2,ay=(-p.y+1)*h/2;
       const lx=compact?COMPACT_LABELS[id][0]*w:(card.x+1)*w/2,ly=compact?COMPACT_LABELS[id][1]*h:(-card.y+1)*h/2;
       const label=this.labels[id]; label.style.left=`${lx}px`; label.style.top=`${ly}px`;
-      if(compact&&Math.hypot(lx-ax,ly-ay)>10){const line=document.createElementNS('http://www.w3.org/2000/svg','line');for(const [k,v] of Object.entries({x1:ax,y1:ay,x2:lx,y2:ly}))line.setAttribute(k,String(v));this.leaderSvg.append(line);}
+      if(compact&&Math.hypot(lx-ax,ly-ay)>10){const line=document.createElementNS('http://www.w3.org/2000/svg','line');for(const [k,v] of Object.entries({x1:ax,y1:ay,x2:lx,y2:ly}))line.setAttribute(k,String(v));const dot=document.createElementNS('http://www.w3.org/2000/svg','circle');for(const [k,v] of Object.entries({cx:ax,cy:ay,r:2.5}))dot.setAttribute(k,String(v));this.leaderSvg.append(line,dot);}
     });
     SEA_ROUTES.forEach((r,i)=>{const s=SEA_LABELS[r.name],p=new THREE.Vector3(toBoard(s[0],s[1])[0],.1,toBoard(s[0],s[1])[1]).project(this.camera),n=this.routeLabels[i].style;n.left=`${(p.x+1)*w/2}px`;n.top=`${(-p.y+1)*h/2}px`;n.setProperty('--tilt',`${s[2]}deg`);});
   }
-  update(state: GameState, legal: number[], selected: number | null, marks: Record<number, Mark> = {}, outlook: Outlook = { mine: null, threats: {}, raids: [], taken: [] }) {
-    const u=this.terrain.uniforms; u.selected.value=selected??-1;
+  update(state: GameState, legal: number[], selected: number | null, marks: Record<number, Mark> = {}, outlook: Outlook = { mine: null, threats: {}, raids: [], taken: [], links: null }) {
+    const links=outlook.links,u=this.terrain.uniforms; u.selected.value=selected??-1;
     MAP.forEach((_,id) => {
       const flag=this.flags[id], owner=state.lands.find(l=>l.id===id)!.owner, color=new THREE.Color(COLORS[owner]);
       // Indonesian land keeps its natural relief; a faction's land takes the faction colour.
       u.tint.value[id].set(color.r,color.g,color.b,owner==='indonesia'?0:.72); u.legal.value[id]=legal.includes(id)?1:0;
       if(flag){flag.clothPaint.color.copy(color);flag.basePaint.color.copy(color).multiplyScalar(.85);flag.setEmblem(emblemTexture(owner));}
-      const label=this.labels[id]; label.classList.toggle('legal',legal.includes(id)); label.classList.toggle('selected',selected===id);
+      const label=this.labels[id]; label.classList.toggle('legal',legal.includes(id)); label.classList.toggle('selected',selected===id);label.classList.toggle('neighbor',links!==null&&MAP[links].neighbors.includes(id));
       const mark=marks[id]??{},counters=mark.counters??[],threat=outlook.threats[id]??0,raid=outlook.raids.includes(id);
       label.classList.toggle('mine',owner===outlook.mine); label.classList.toggle('foreign',owner==='indonesia'); label.classList.toggle('taken',outlook.taken.includes(id)); label.classList.toggle('contested',counters.length>1);
       const name=owner==='indonesia'?'Indonesia':FACTION_META[owner].name;const t=MAP[id];
@@ -152,10 +152,11 @@ export class Board {
       write('.region-detail',row||mark.note||`${mapIcon(t.resource)} ${t.resource}`); write('.region-compact',row||mapIcon(t.resource,t.resource.charAt(0)));
       label.title=`${id+1}. ${t.name} — ${counters.map(c=>c.say).join(', ')||mark.note||name} · ${t.resource}${t.port?' · Pelabuhan':''}`;
     });
-    if(this.lastSelected!==selected){
-      this.lastSelected=selected;
-      for(const line of [...this.connections.children]){(line as THREE.Line).geometry.dispose();((line as THREE.Line).material as THREE.Material).dispose();this.connections.remove(line);}
-      if(selected!==null)for(const neighbor of MAP[selected].neighbors)this.connections.add(this.arc(selected,neighbor,new THREE.LineBasicMaterial({color:0xffffff,transparent:true,opacity:.95,depthTest:false})));
+    if(this.lastSelected!==links){
+      this.lastSelected=links;
+      for(const line of [...this.connections.children] as THREE.Mesh[]){line.geometry.dispose();(line.material as THREE.Material).dispose();this.connections.remove(line);}
+      // A dark edge under a white core keeps the line readable over sea and land alike.
+      if(links!==null)for(const [color,radius,order] of [[0x14344a,.075,5],[0xffffff,.042,6]])for(const neighbor of MAP[links].neighbors){const m=new THREE.Mesh(new THREE.TubeGeometry(this.path(links,neighbor),24,radius,6),new THREE.MeshBasicMaterial({color,transparent:true,depthTest:false}));m.renderOrder=order;this.connections.add(m);}
     }
   }
   regionAt(x:number,y:number):number|null {
@@ -169,10 +170,12 @@ export class Board {
   diagnostics() { return {drawCalls:this.renderer.info.render.calls,triangles:this.renderer.info.render.triangles, geometries:this.renderer.info.memory.geometries, textures:this.renderer.info.memory.textures}; }
   /** Canvas pixel of a longitude/latitude; used by browser tests. */
   screenAt(lon: number, lat: number) { const [x,z] = toBoard(lon, lat), p = new THREE.Vector3(x, .08, z).project(this.camera); return { x: (p.x + 1) * this.host.clientWidth / 2, y: (1 - p.y) * this.host.clientHeight / 2 }; }
-  private arc(a: number, b: number, material: THREE.Material) {
+  private path(a: number, b: number) {
     const [ax,az] = POSITIONS[a], [bx,bz] = POSITIONS[b], bend = Math.hypot(ax-bx, az-bz) * .16;
-    const curve = new THREE.QuadraticBezierCurve3(new THREE.Vector3(ax,.3,az), new THREE.Vector3((ax+bx)/2,.3,(az+bz)/2+bend), new THREE.Vector3(bx,.3,bz));
-    const line = new THREE.Line(new THREE.BufferGeometry().setFromPoints(curve.getPoints(28)), material); line.renderOrder = 4; return line;
+    return new THREE.QuadraticBezierCurve3(new THREE.Vector3(ax,.3,az), new THREE.Vector3((ax+bx)/2,.3,(az+bz)/2+bend), new THREE.Vector3(bx,.3,bz));
+  }
+  private arc(a: number, b: number, material: THREE.Material) {
+    const line = new THREE.Line(new THREE.BufferGeometry().setFromPoints(this.path(a, b).getPoints(28)), material); line.renderOrder = 4; return line;
   }
   /** Highest ground under a piece, so nothing sinks into a mountainside. */
   private rest(x: number, z: number) { let y = 0; for (let a = -2; a <= 2; a++) for (let b = -2; b <= 2; b++) y = Math.max(y, this.terrain.heightAt(x + a * .11, z + b * .11)); return y + .02; }

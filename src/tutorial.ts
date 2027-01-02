@@ -17,7 +17,7 @@ export const LESSON: { seed: number; president: President; seat: Faction; rivals
 /** Pictures and names come from the game, so the lesson shows exactly what the board shows. */
 export interface LessonArt { token: (t: Token) => string; emblem: (o: Owner) => string; symbol: (o: Owner) => string; name: (o: Owner) => string; label: (what: string) => string }
 export const CHAPTERS = ['Tujuan', 'Papan', 'Token', 'Giliran'] as const;
-export interface Page { chapter: number; title: string; html: (a: LessonArt) => string; targets: string[] }
+export interface Page { chapter: number; title: string; html: (a: LessonArt) => string; targets: string[]; /** Region whose neighbour lines are drawn. */ links?: number }
 const row = (picture: string, text: string) => `<li><span class="lesson-pic">${picture}</span><span>${text}</span></li>`;
 const rows = (...list: string[]) => `<ul class="lesson-rows">${list.join('')}</ul>`;
 const points = (what: string, value: string) => `<li><span>${what}</span><b>${value}</b></li>`;
@@ -61,9 +61,11 @@ export const PAGES: Page[] = [
     html: a => `<p>Setiap ronde Anda memasang keempat token, masing-masing di wilayah berbeda. Ronde berikutnya semuanya kembali.</p><ul class="lesson-tokens">${([[3, 'Kapal induk', 'Terkuat. Untuk wilayah yang diperebutkan.'], [2, 'Jet', 'Cukup untuk merebut wilayah tanpa token.'], [1, 'Kapal patroli', 'Untuk menjaga wilayah sendiri.'], [0, 'Gertak', 'Balon tanpa kekuatan. +1 poin untuk tiap token 3 pemain lain yang terpancing.']] as [Token, string, string][]).map(([t, name, use]) => `<li>${a.token(t)}<b class="lesson-value">${t}</b><span><b>${name}</b>${use}</span></li>`).join('')}</ul>`,
   },
   {
-    chapter: 2, title: 'Di mana token boleh dipasang?', targets: regions([HOME.id, ...HOME.neighbors]),
+    chapter: 2, title: 'Di mana token boleh dipasang?', links: HOME.id, targets: regions([HOME.id, ...HOME.neighbors]),
     html: a => `<p>Di <b>wilayah Anda</b> dan <b>wilayah tetangganya</b>. Yang ditandai biru adalah ${HOME.name} dan tetangganya.</p>${rows(
-      row(a.emblem('as'), `<b>Kemampuan ${a.name('as')}:</b> satu token per ronde boleh dipasang di mana saja. Setiap faksi punya kemampuan berbeda.`))}<p class="lesson-note">Tidak perlu dihafal. Saat Anda memilih token, semua wilayah yang boleh dipasangi menyala kuning. Garis putus-putus di laut menandai jalur antarwilayah.</p>`,
+      row(a.emblem('as'), `<b>Kemampuan ${a.name('as')}:</b> satu token per ronde boleh dipasang di mana saja. Setiap faksi punya kemampuan berbeda.`),
+      row('<i class="line-key"></i>', '<b>Garis putih tebal:</b> menuju semua tetangga. Ketuk wilayah mana pun untuk melihatnya.'),
+      row('<i class="line-key sea"></i>', '<b>Garis putus-putus:</b> tetangga yang dipisahkan laut.'))}<p class="lesson-note">Tidak perlu dihafal. Saat Anda memilih token, semua wilayah yang boleh dipasangi menyala kuning.</p><p class="small-only">Garis tipis berujung titik hanya menghubungkan kartu ke daratannya.</p>`,
   },
   {
     chapter: 2, title: 'Siapa yang merebut wilayah?', targets: [],
@@ -151,7 +153,7 @@ export class Coach {
     if (hit === 'skip') this.finish(false);
     else if (hit === 'next') { if (this.index === STEPS.length - 1) this.finish(true); else { this.index++; this.draw(); } }
     else if (hit === 'practice') this.turn(null);
-    else if (hit === 'page') { if (button.id === 'page-next' && this.more()) this.panel.scrollBy({ top: this.panel.clientHeight * .55 }); else this.turn(Number(button.dataset.page)); }
+    else if (hit === 'page') { if (button.id === 'page-next' && this.more()) { this.panel.scrollBy({ top: this.panel.clientHeight * .55 }); this.label(); } else this.turn(Number(button.dataset.page)); }
   };
   private get panel() { return document.querySelector<HTMLElement>('#control-panel')!; }
   /** Small screens: is part of the page still below the fold? */
@@ -167,6 +169,8 @@ export class Coach {
     const at = this.page!, page = PAGES[at], last = at === PAGES.length - 1;
     return `<div class="lesson"><div class="lesson-top"><span>Tutorial · ${at + 1} / ${PAGES.length}</span><button class="text-button" data-coach="skip">Ke menu</button></div><nav class="lesson-tabs" aria-label="Bab tutorial">${CHAPTERS.map((name, i) => `<button data-coach="page" data-page="${PAGES.findIndex(p => p.chapter === i)}" ${i === page.chapter ? 'aria-current="step"' : ''}>${i + 1}. ${name}</button>`).join('')}</nav><h2>${page.title}</h2>${page.html(this.art)}${last ? '' : '<button class="text-button" data-coach="practice">Langsung praktik</button>'}</div><div class="action-bar lesson-bar">${at ? `<button class="secondary" data-coach="page" data-page="${at - 1}" aria-label="Halaman sebelumnya">←</button>` : ''}<button class="primary" id="page-next" data-coach="page" data-page="${at + 1}">${last ? 'Mulai praktik' : 'Lanjut'} →</button></div>`;
   }
+  /** The region the current page explains with lines, if any. */
+  get links() { return this.page === null ? undefined : PAGES[this.page].links; }
   get step() { return STEPS[this.index]; }
   close() { for (const type of ['pointerdown', 'click'] as const) document.removeEventListener(type, this.guard, true); document.removeEventListener('click', this.act); this.panel.removeEventListener('scroll', this.label); removeEventListener('resize', this.label); this.node.remove(); this.clear(); document.body.classList.remove('tutoring', 'reading'); }
   /** Move past finished steps. Runs before the screen is drawn so the board already shows the new step. */
