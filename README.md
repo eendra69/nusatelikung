@@ -72,12 +72,12 @@ Aceh dan Papua memakai aturan umum wilayah. Tidak ada kartu peristiwa atau naras
 
 | Faksi | Awal | Kemampuan yang dipertahankan |
 |---|---|---|
-| Perlawanan | Jawa Tengah | menang seri berdua melawan Indonesia ketika Indonesia pemilik lama |
+| Front Pembaruan | Jawa Tengah | menang seri berdua melawan Indonesia ketika Indonesia pemilik lama |
 | Koalisi Utara | Sulawesi Utara | satu token per ronde boleh di luar jangkauan |
 | Koalisi Selatan | NTT | pertahanan+2 hanya di wilayah awal NTT |
 | Konsorsium | Riau–Kepri | menukar dua token sendiri sebelum pembukaan |
 
-Bonus Koalisi Selatan **tidak dipindahkan ke enam pelabuhan**, karena klarifikasi meminta aturan token lama tetap. ID internal as/china/rusia/aus masing-masing mewakili Koalisi Utara/Perlawanan/Konsorsium/Koalisi Selatan. Nama dan ikon di layar memakai identitas baru.
+Bonus Koalisi Selatan **tidak dipindahkan ke enam pelabuhan**, karena klarifikasi meminta aturan token lama tetap. ID internal as/china/rusia/aus masing-masing mewakili Koalisi Utara/Front Pembaruan/Konsorsium/Koalisi Selatan. Nama dan ikon di layar memakai identitas baru.
 
 ## Bermain
 
@@ -105,7 +105,7 @@ npm run test:browser
 
 `--games=1000` menjalankan 1.000 permainan untuk masing-masing lima presiden. Hasil terbaru tersimpan di artifacts/aksi-dan-negosiasi/ sehingga hasil peta 12 tetap tersimpan sebagai sejarah.
 
-**119 tes aturan, peta, model, latihan, dan suara serta 45 tes browser lulus.** Simulasi 5.000 permainan antar-AI menghasilkan kemenangan Indonesia **37,8%** (33,6% sebelum ada keunggulan label), dengan 32,8–47,7% untuk tiap presiden. Pembagian kemenangan pemain: Koalisi Utara 19,4%; Perlawanan 20,0%; Konsorsium 30,5%; Koalisi Selatan 30,1%. Tiap label dipegang seorang pemain pada 55–62% ronde.
+**119 tes aturan, peta, model, latihan, dan suara serta 45 tes browser lulus.** Simulasi 5.000 permainan antar-AI menghasilkan kemenangan Indonesia **37,8%** (33,6% sebelum ada keunggulan label), dengan 32,8–47,7% untuk tiap presiden. Pembagian kemenangan pemain: Koalisi Utara 19,4%; Front Pembaruan 20,0%; Konsorsium 30,5%; Koalisi Selatan 30,1%. Tiap label dipegang seorang pemain pada 55–62% ronde.
 
 Semua faksi di bawah target 32%. Konsorsium sebelumnya 38,3% karena dapat memindahkan Gertak setelah melihat semua punggung token, sehingga mendapat sekitar dua kali poin Gertak pemain lain. Kini Gertak tidak ikut ditukar, dan wilayah awal Riau–Kepri tidak memberi Konsorsium bonus bertahan. Simulasi tidak memuat pesan negosiasi dan tidak mengukur keseruan.
 

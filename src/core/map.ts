@@ -1,7 +1,7 @@
 import type { Territory } from './types';
 
 // Compatibility IDs are preserved for faction abilities; visible names are in data.ts.
-// china = Perlawanan, as = Koalisi Utara, aus = Koalisi Selatan, rusia = Konsorsium.
+// china = Front Pembaruan, as = Koalisi Utara, aus = Koalisi Selatan, rusia = Konsorsium.
 export const NUSANTARA_TERRITORIES: Territory[] = [
   {id:0,name:'Aceh',short:'Aceh',sector:'Barat',resource:'Logistik',port:false,initialOwner:'indonesia',neighbors:[1,2],x:-7.3,z:-2},
   {id:1,name:'Riau–Kepri',short:'Riau–Kepri',sector:'Barat',resource:'Dana',port:true,initialOwner:'rusia',neighbors:[0,2,3,8],x:-6.1,z:-.45},

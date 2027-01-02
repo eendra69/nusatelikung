@@ -37,8 +37,8 @@ export const ICONS: Record<Owner, string> = { as: '▲', china: '◆', rusia: '�
 /** What lies on a region, shown as coloured counters on its card; `say` is read aloud. */
 export interface Counter { owner: Owner; text: string; say: string }
 export interface Mark { counters?: Counter[]; note?: string }
-/** What the seat on screen should notice: its own regions, how many rivals can reach them, and regions that just changed hands. */
-export interface Outlook { mine: Owner | null; threats: Record<number, number>; raids: number[]; taken: number[]; /** Region whose neighbours are shown. */ links: number | null }
+/** What the seat on screen should notice: its own regions, which rivals can reach them, and regions that just changed hands. */
+export interface Outlook { mine: Owner | null; threats: Record<number, Owner[]>; raids: number[]; taken: number[]; /** Region whose neighbours are shown. */ links: number | null }
 const SURFACE = new THREE.Plane(new THREE.Vector3(0, 1, 0), -.08);
 export class Board {
   scene = new THREE.Scene();
@@ -141,14 +141,14 @@ export class Board {
       u.tint.value[id].set(color.r,color.g,color.b,owner==='indonesia'?0:.72); u.legal.value[id]=legal.includes(id)?1:0;
       if(flag){flag.clothPaint.color.copy(color);flag.basePaint.color.copy(color).multiplyScalar(.85);flag.setEmblem(emblemTexture(owner));}
       const label=this.labels[id]; label.classList.toggle('legal',legal.includes(id)); label.classList.toggle('selected',selected===id);label.classList.toggle('neighbor',links!==null&&MAP[links].neighbors.includes(id));
-      const mark=marks[id]??{},counters=mark.counters??[],threat=outlook.threats[id]??0,raid=outlook.raids.includes(id);
+      const mark=marks[id]??{},counters=mark.counters??[],attackers:Owner[]=[...(outlook.raids.includes(id)?['indonesia' as Owner]:[]),...(outlook.threats[id]??[])];
       label.classList.toggle('mine',owner===outlook.mine); label.classList.toggle('foreign',owner==='indonesia'); label.classList.toggle('taken',outlook.taken.includes(id)); label.classList.toggle('contested',counters.length>1);
-      const name=owner==='indonesia'?'Indonesia':FACTION_META[owner].name;const t=MAP[id];
-      label.style.setProperty('--owner',COLORS[owner]); label.setAttribute('aria-label',`${id+1}. ${t.name}, ${name}, ${t.sector}, ${t.resource}${t.port?', pelabuhan':''}${legal.includes(id)?', token boleh dipasang di sini':''}${raid?', bisa diserang Indonesia':''}${threat?`, bisa diserang ${threat} pemain lain`:''}${counters.map(c=>`, ${c.say}`).join('')}`);
+      const called=(o:Owner)=>o==='indonesia'?'Indonesia':FACTION_META[o].name,name=called(owner);const t=MAP[id];
+      label.style.setProperty('--owner',COLORS[owner]); label.setAttribute('aria-label',`${id+1}. ${t.name}, ${name}, ${t.sector}, ${t.resource}${t.port?', pelabuhan':''}${legal.includes(id)?', token boleh dipasang di sini':''}${attackers.length?`, bisa diserang ${attackers.map(called).join(', ')}`:''}${counters.map(c=>`, ${c.say}`).join('')}`);
       // Rewritten only on change, so the icons do not flicker on every update.
       const write=(cls:string,html:string)=>{const e=label.querySelector<HTMLElement>(cls)!;if(e.dataset.html!==html){e.dataset.html=html;e.innerHTML=html;}};
       const row=counters.map(c=>`<i class="counter" style="--owner:${COLORS[c.owner]}"><span class="sr">${c.say}</span><span aria-hidden="true">${c.text}</span></i>`).join('');
-      write('.owner-coin',emblem(owner,ICONS[owner])); write('.region-alert',raid||threat?`⚔\uFE0E${raid?emblem('indonesia',ICONS.indonesia):''}${threat?`${raid?'+':''}${threat}`:''}`:'');
+      write('.owner-coin',emblem(owner,ICONS[owner])); write('.region-alert',attackers.length?`⚔\uFE0E${attackers.map(o=>emblem(o,ICONS[o])).join('')}`:'');
       write('.region-detail',row||mark.note||`${mapIcon(t.resource)} ${t.resource}`); write('.region-compact',row||mapIcon(t.resource,t.resource.charAt(0)));
       label.title=`${id+1}. ${t.name} — ${counters.map(c=>c.say).join(', ')||mark.note||name} · ${t.resource}${t.port?' · Pelabuhan':''}`;
     });

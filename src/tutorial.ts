@@ -49,8 +49,7 @@ export const PAGES: Page[] = [
       row(a.label('Intel'), '<b>Intel:</b> ngintip satu token Indonesia.'),
       row(a.label('Dana'), `<b>Dana:</b> +${RESOURCE_RULES.fundPoints} poin.`),
       row(a.label('Pelabuhan'), '<b>Jangkar:</b> cuma penanda pelabuhan.'),
-      row('<i class="lesson-threat">⚔\uFE0E2</i>', '<b>Tanda merah:</b> dua pemain bisa menyerang wilayahmu.'),
-      row(`<i class="lesson-threat">⚔\uFE0E${a.emblem('indonesia')}</i>`, '<b>Tanda merah berlambang:</b> Indonesia juga bisa menyerangnya.'),
+      row(`<i class="lesson-threat">⚔\uFE0E${a.emblem('indonesia')}${a.emblem('rusia')}</i>`, `<b>Tanda pedang:</b> wilayahmu bisa diserang. Lambangnya menunjukkan siapa penyerangnya, di sini Indonesia dan ${a.name('rusia')}.`),
       row('<i class="lesson-glow"></i>', '<b>Bingkai kuning:</b> kamu boleh memasang token di sini.'))}`,
   },
   {
@@ -72,7 +71,7 @@ export const PAGES: Page[] = [
     chapter: 2, title: 'Siapa yang merebut wilayah?', targets: [],
     html: a => `<p><b>Total tertinggi menang.</b> Pemilik wilayah biasanya dapat bonus bertahan +1, walaupun tidak memasang token.</p><div class="lesson-sum"><div>${a.emblem('as')}<span>Penyerang</span><b>3</b></div><em>lawan</em><div>${a.emblem('indonesia')}<span>Pemilik</span><b>1 + 1 = 2</b></div></div><p class="lesson-result">3 lawan 2, jadi wilayahnya jatuh ke penyerang.</p>${rows(
       row('=', '<b>Dua pemain seri:</b> adu ketepatan lewat duel. Caranya ada di halaman berikutnya.'),
-      row('=', '<b>Seri dengan Indonesia:</b> pemilik lama bertahan. Cuma Perlawanan yang bisa menang.'))}`,
+      row('=', '<b>Seri dengan Indonesia:</b> pemilik lama bertahan. Cuma Front Pembaruan yang bisa menang.'))}`,
   },
   {
     chapter: 2, title: 'Seri? Duel dulu!', targets: [],

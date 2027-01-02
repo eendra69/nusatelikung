@@ -150,7 +150,7 @@ test('Nusantara menampilkan 18 wilayah, enam pelabuhan, posisi awal dan pusat Su
   const errors=collectErrors(page);await start(page,1);
   await expect(page.locator('.region')).toHaveCount(18);await expect(page.locator('.port-mark')).toHaveCount(6);
   await expect(page.locator('.sea-label')).toHaveCount(4);
-  await expect(page.locator('[data-region="5"]')).toHaveAttribute('aria-label',/Jawa Tengah, Perlawanan/);
+  await expect(page.locator('[data-region="5"]')).toHaveAttribute('aria-label',/Jawa Tengah, Front Pembaruan/);
   await expect(page.locator('[data-region="11"]')).toHaveAttribute('aria-label',/Sulawesi Utara, Koalisi Utara/);
   await expect(page.locator('[data-region="12"]')).toHaveAttribute('aria-label',/NTT, Koalisi Selatan/);
   await expect(page.locator('[data-region="1"]')).toHaveAttribute('aria-label',/Riau–Kepri, Konsorsium/);
@@ -382,6 +382,8 @@ test('negosiasi menjelaskan langkah, akibat, dan kesepakatan, lalu peta menandai
   const panel=page.locator('#control-panel'),effect=page.locator('.deal-effect'),fits=async()=>expect(await panel.evaluate(e=>e.scrollWidth-e.clientWidth)).toBeLessThanOrEqual(0);
   await expect(page.locator('.agreements')).toContainText('Belum ada');await expect(page.locator('.proposal .effects li')).toHaveCount(2*await page.locator('.proposal').count());
   await expect(page.locator('.region.mine .region-alert .emblem')).toHaveCount(1);await expect(page.locator('.region.mine')).toHaveAttribute('aria-label',/bisa diserang Indonesia/);
+  // One emblem per attacker, and no count that could be read as a bonus.
+  expect(await page.locator('.region-alert').allTextContents()).not.toContainEqual(expect.stringMatching(/\d/));
   // Keep asking until someone signs. Every refusal and every yes must be readable.
   for(const f of ['china','rusia','aus'])for(let i=0;i<3;i++){
     if(await page.locator('.agreements li.pakta').count())break;

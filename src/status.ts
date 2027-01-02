@@ -16,10 +16,10 @@ export function sectorView(state: GameState, sector: string) {
   const owners = state.lands.filter(l => TERRITORIES[l.id].sector === sector).map(l => l.owner), size = (o: Owner) => owners.filter(x => x === o).length;
   return { owners: [...owners].sort((a, b) => size(b) - size(a) || a.localeCompare(b)), leader: sectorLeader(state, sector) };
 }
-/** For each region of one player: how many rivals can reach it with an ordinary token. Public information. */
-export function threats(state: GameState, me: Owner): Record<number, number> {
-  const reach = FACTIONS.filter(f => f !== me).map(f => new Set(legalTerritories(state, f)));
-  return Object.fromEntries(state.lands.filter(l => l.owner === me).map(l => [l.id, reach.filter(r => r.has(l.id)).length]));
+/** For each region of one player: which rivals can reach it with an ordinary token. Public information. */
+export function threats(state: GameState, me: Owner): Record<number, Faction[]> {
+  const reach = FACTIONS.filter(f => f !== me).map(f => [f, new Set(legalTerritories(state, f))] as const);
+  return Object.fromEntries(state.lands.filter(l => l.owner === me).map(l => [l.id, reach.filter(([, r]) => r.has(l.id)).map(([f]) => f)]));
 }
 /** Regions of one player that Indonesia can strike this round. Public information. */
 export function raids(state: GameState, me: Owner): number[] {

@@ -3,7 +3,7 @@ import { NUSANTARA_TERRITORIES } from './map';
 export const TERRITORIES = NUSANTARA_TERRITORIES;
 export const FACTION_META: Record<Faction, {name:string;color:string;icon:string;ability:string}> = {
   as:{name:'Koalisi Utara',color:'#52a7ef',icon:'★',ability:'Satu token per ronde bebas dipasang di mana saja. Mulai dari Sulawesi Utara.'},
-  china:{name:'Perlawanan',color:'#efb54c',icon:'◆',ability:'Kalau seri lawan Indonesia, Perlawanan yang menang. Mulai dari Jawa Tengah.'},
+  china:{name:'Front Pembaruan',color:'#efb54c',icon:'◆',ability:'Kalau seri lawan Indonesia, Front Pembaruan yang menang. Mulai dari Jawa Tengah.'},
   rusia:{name:'Konsorsium',color:'#bd89ed',icon:'✦',ability:'Boleh menukar dua token sendiri sebelum dibuka, kecuali Gertak. Mulai dari Riau–Kepri, tapi tanpa bonus bertahan di sana.'},
   aus:{name:'Koalisi Selatan',color:'#57c5a4',icon:'✶',ability:'Mulai dari NTT, dan bonus bertahannya di sana +2.'},
 };

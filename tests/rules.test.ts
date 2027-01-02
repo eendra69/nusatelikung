@@ -78,14 +78,14 @@ describe('Indonesia dan pertahanan',()=>{
 
 describe('seluruh kasus seri dan duel',()=>{
   it('total terbesar mengalahkan pemilik',()=>expect(battle(fixture('as'),{china:3,as:1}).winner).toBe('china'));
-  it('Indonesia pemilik bertahan seri melawan non-Perlawanan',()=>{const b=battle(fixture(),{as:1});expect(b.winner).toBe('indonesia');expect(b.duel).toBeUndefined();});
-  it('Perlawanan merebut seri hanya melawan Indonesia',()=>expect(battle(fixture(),{china:1}).winner).toBe('china'));
-  it('Perlawanan tidak otomatis menang seri tiga pihak termasuk Indonesia',()=>expect(battle(fixture(),{china:1,as:1}).winner).toBe('indonesia'));
+  it('Indonesia pemilik bertahan seri melawan non-Front Pembaruan',()=>{const b=battle(fixture(),{as:1});expect(b.winner).toBe('indonesia');expect(b.duel).toBeUndefined();});
+  it('Front Pembaruan merebut seri hanya melawan Indonesia',()=>expect(battle(fixture(),{china:1}).winner).toBe('china'));
+  it('Front Pembaruan tidak otomatis menang seri tiga pihak termasuk Indonesia',()=>expect(battle(fixture(),{china:1,as:1}).winner).toBe('indonesia'));
   it('dua pemain seri tanpa Indonesia berduel, hasil resolver dipakai',()=>{const s=fixture('as'),b=resolveBattle(s,0,{as:1,china:2},new RNG(1),()=> 'china');expect(b.winner).toBe('china');expect(b.duel).toEqual({a:'as',b:'china',winner:'china'});});
   it('dua penyerang bisa berduel sementara pemilik lebih lemah',()=>{const b=battle(fixture('aus'),{as:3,china:3});expect(b.duel).toBeDefined();expect(['as','china']).toContain(b.winner);});
   it('tiga pemain seri tidak berpindah, termasuk pemilik yang kalah total',()=>{const b=battle(fixture('aus'),{as:3,china:3,rusia:3});expect(b.winner).toBe('aus');expect(b.duel).toBeUndefined();});
   it('Indonesia penyerang ikut seri pada wilayah pemain: wilayah tidak pindah',()=>expect(battle(fixture('rusia'),{as:3,indonesia:3}).winner).toBe('rusia'));
-  it('seri Indonesia dengan Perlawanan sebagai dua penyerang tetap tidak pindah',()=>expect(battle(fixture('as'),{china:3,indonesia:3}).winner).toBe('as'));
+  it('seri Indonesia dengan Front Pembaruan sebagai dua penyerang tetap tidak pindah',()=>expect(battle(fixture('as'),{china:3,indonesia:3}).winner).toBe('as'));
   it('menolak pemenang duel dari luar pasangan',()=>expect(()=>resolveBattle(fixture('aus'),0,{as:3,china:3},new RNG(1),()=> 'rusia')).toThrow());
   it('duel otomatis diundi secara deterministik dan kedua pihak dapat menang',()=>{const s=fixture('aus');const winners=new Set(Array.from({length:100},(_,i)=>resolveBattle(s,0,{as:3,china:3},new RNG(i)).winner));expect(winners.size).toBe(2);expect(battle(s,{as:3,china:3})).toEqual(battle(s,{as:3,china:3}));});
   it('duel ketepatan: terdekat pusat menang, seri mempertahankan pemilik',()=>{expect(resolveDuelAccuracy('as','china',0.49,0.7,'rusia',new RNG(1))).toBe('as');expect(resolveDuelAccuracy('as','china',0.3,0.7,'china',new RNG(1))).toBe('china');});
@@ -96,7 +96,7 @@ describe('presiden',()=>{
   it('pemilihan presiden terulang untuk seed sama',()=>expect(createGame(2027)).toEqual(createGame(2027)));
   it('pemain terkuat menurut skor, lalu wilayah, lalu tidak ada bila masih seri',()=>{const s=createGame(1);expect(strongestPlayer(s)).toBeNull();s.players[0].pactPoints=1;expect(strongestPlayer(s)).toBe('as');s.players[1].pactPoints=1;s.lands[1].owner='china';expect(strongestPlayer(s)).toBe('china');});
   it('Bebas Aktif menambah pertahanan melawan terkuat, bukan pemain ketiga',()=>{const s=fixture('indonesia','bebas-aktif');s.strongest='as';expect(battle(s,{as:2}).winner).toBe('indonesia');expect(battle(s,{china:2}).winner).toBe('china');expect(battle(s,{as:2,china:2}).duel).toBeDefined();});
-  it('Bebas Aktif tidak berlaku tanpa terkuat; dapat mengalahkan Perlawanan yang seri',()=>{const s=fixture('indonesia','bebas-aktif');expect(battle(s,{china:1}).winner).toBe('china');s.strongest='china';expect(battle(s,{china:1}).winner).toBe('indonesia');});
+  it('Bebas Aktif tidak berlaku tanpa terkuat; dapat mengalahkan Front Pembaruan yang seri',()=>{const s=fixture('indonesia','bebas-aktif');expect(battle(s,{china:1}).winner).toBe('china');s.strongest='china';expect(battle(s,{china:1}).winner).toBe('indonesia');});
   it('Pragmatis token 3 jadi 4, bukan token lain',()=>{const s=fixture('as','pragmatis');s.favored='china';expect(battle(s,{china:3}).totals.china).toBe(4);expect(battle(s,{china:2}).totals.china).toBe(2);});
   it('Pragmatis mengumumkan satu faksi per ronde',()=>{const s=createGame(1,'pragmatis');expect(FACTIONS).toContain(s.favored);const n=resolveRound(s,plans(s)).state;expect(FACTIONS).toContain(n.favored);});
   it('Populis menghapus bonus hanya untuk wilayah pemain yang direbut ronde lalu',()=>{const s=fixture('as','populis');s.round=3;s.lands[0].capturedRound=2;expect(defenseBonus(s,0)).toBe(0);s.lands[0].capturedRound=1;expect(defenseBonus(s,0)).toBe(1);s.lands[0].owner='indonesia';s.lands[0].capturedRound=2;expect(defenseBonus(s,0)).toBe(1);});

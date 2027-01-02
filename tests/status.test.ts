@@ -19,7 +19,7 @@ describe('indikator status', () => {
   });
   it('ancaman hanya untuk wilayah sendiri dan sesuai jangkauan lawan', () => {
     const s = give('china', [9], give('as', [10])), t = threats(s, 'as');
-    expect(Object.keys(t).map(Number)).toEqual([10, 11]); expect(t[10]).toBe(FACTIONS.filter(f => f !== 'as' && legalTerritories(s, f).includes(10)).length); expect(t[10]).toBeGreaterThan(0);
+    expect(Object.keys(t).map(Number)).toEqual([10, 11]); expect(t[10]).toEqual(FACTIONS.filter(f => f !== 'as' && legalTerritories(s, f).includes(10))); expect(t[10]).toContain('china');
   });
   it('ancaman Indonesia cocok dengan tempat tokennya benar-benar jatuh', () => {
     const s = give('as', [0, 9, 10, 11, 12]), marked = raids(s, 'as'), hit = new Set<number>();
