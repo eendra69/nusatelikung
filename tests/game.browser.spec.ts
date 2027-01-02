@@ -34,7 +34,7 @@ test('1 manusia: enam ronde, klik & seret token, negosiasi, hasil dan main lagi'
     await expect(page.locator('#control-panel h2')).toHaveText('Kabar Istana');await page.locator('#advance').click();
     if(round===1){
       for(const kind of ['janji','ancam','ajak']){await page.locator('[data-target="china"]').click();await page.locator(`[data-kind="${kind}"]`).click();await page.locator('#nego-land').selectOption('1');await page.locator('#send-message').click();}
-      await expect(page.locator('.chat-log')).toContainText('mengajak');await expect(page.locator('.deal-effect')).toContainText('tidak berpengaruh');
+      await expect(page.locator('.chat-log')).toContainText('mengajak');await expect(page.locator('.deal-effect')).toContainText('tidak ada gunanya');
     }else{await page.locator('[data-kind="pakta"]').click();await page.locator('#send-message').click();}
     await page.locator('#advance').click();
     if(round===1){
@@ -218,15 +218,23 @@ test('tutorial menjelaskan empat bab lalu menuntun satu ronde sampai ronde 2',as
   const onward=async()=>{const b=page.locator('#page-next');for(let n=0;n<6&&(await b.textContent())!.includes('Baca terus');n++){await b.click();await page.waitForTimeout(80);}await b.click();};
   const panel=page.locator('#control-panel'),heading=panel.locator('h2'),seen:string[]=[];
   await expect(page.locator('#stage-card .dispatch')).toHaveCount(0);await expect(page.locator('#coach')).toBeHidden();
-  for(let i=1;i<=10;i++){
-    await expect(panel.locator('.lesson-top')).toContainText(`${i} / 10`);seen.push((await panel.locator('[aria-current]').textContent())!);
+  for(let i=1;i<=11;i++){
+    await expect(panel.locator('.lesson-top')).toContainText(`${i} / 11`);seen.push((await panel.locator('[aria-current]').textContent())!);
     expect(await panel.evaluate(e=>e.scrollWidth-e.clientWidth)).toBeLessThanOrEqual(0);
     if(i===6)await expect.poll(()=>panel.locator('.mini').evaluateAll(list=>list.filter(e=>(e as HTMLImageElement).naturalWidth>1).length)).toBe(4);
     await page.screenshot({path:info.outputPath(`bab-${i}.png`)});
-    if(i===4){await panel.getByLabel('Halaman sebelumnya').click();await expect(panel.locator('.lesson-top')).toContainText('3 / 10');await onward();}
+    if(i===4){await panel.getByLabel('Halaman sebelumnya').click();await expect(panel.locator('.lesson-top')).toContainText('3 / 11');await onward();}
     if(i===7){await expect(page.locator('.region.coach-target')).toHaveCount(4);await expect(page.locator('.region.neighbor')).toHaveCount(3);}
-    if(i===9)await expect(panel).toContainText('termasuk milik Anda');
-    if(i<10)await onward();
+    if(i===9){
+      const press=panel.locator('[data-coach="duel"]'),note=panel.locator('.duel-note'),needle=panel.locator('.lesson-duel .needle'),turn=()=>needle.evaluate(e=>(e as HTMLElement).style.transform);
+      const a=await turn();await expect.poll(turn).not.toBe(a);await press.click();await expect(note).toContainText(/milikmu|milik lawan/);
+      const still=await turn();await page.waitForTimeout(150);expect(await turn()).toBe(still);await press.click();await expect.poll(turn).not.toBe(still);
+      // Press at the top: always a win.
+      await panel.evaluate(p=>new Promise<void>(done=>{const look=()=>{const at=Number((p.querySelector('.needle') as HTMLElement).style.transform.match(/-?[\d.]+/)![0]);if(Math.abs(at)<15){(p.querySelector('[data-coach="duel"]') as HTMLElement).click();done();}else requestAnimationFrame(look);};look();}));
+      await expect(note).toHaveClass(/won/);await page.screenshot({path:info.outputPath('duel-coba.png')});
+    }
+    if(i===10)await expect(panel).toContainText('termasuk milikmu');
+    if(i<11)await onward();
   }
   expect([...new Set(seen)]).toEqual(['1. Tujuan','2. Papan','3. Token','4. Giliran']);
   await page.locator('[data-region="11"]').click();await expect(heading).toHaveText('Enam tahap setiap ronde');
@@ -245,7 +253,7 @@ test('tutorial menjelaskan empat bab lalu menuntun satu ronde sampai ronde 2',as
   }
   await page.locator('[name="loyalty"][value="khianat"]').check();await page.locator('#advance').click();await page.locator('#advance').click();
   await expect(page.locator('#coach p')).toContainText('Malut');await page.locator('#advance').click();
-  await expect(page.locator('#coach p')).toContainText('Kaltim milik Anda');await page.locator('#advance').click();
+  await expect(page.locator('#coach p')).toContainText('Kaltim milikmu');await page.locator('#advance').click();
   await expect(page.locator('#coach p')).toContainText('Gertak berhasil');await page.locator('#advance').click();
   await expect(page.locator('#coach p')).toContainText('+2');await next.click();await expect(title).toHaveText('Incar labelnya');await next.click();await next.click();
   await expect(page.locator('#coach')).toHaveCount(0);await expect(page.locator('.round-chip')).toContainText('2');
@@ -364,7 +372,7 @@ test('indikator status: peringkat, sektor, target, dan wilayah sendiri terbaca d
   for(const e of await page.locator('.region.contested').all())expect(await e.locator('.region-detail .counter').count()).toBeGreaterThan(1);
   await expect(page.locator('.moves.hot li')).toHaveCount(await page.locator('.region.contested').count());await fits('tukar');
   await page.locator('#advance').click();await expect(page.locator('.side.wins').first()).toBeVisible();await fits('buka');await page.screenshot({path:info.outputPath('buka.png')});
-  await page.locator('#skip-reveal').click();await expect(page.locator('.ladder li')).toHaveCount(4);await expect(page.locator('.ladder li.mine')).toContainText('Anda');
+  await page.locator('#skip-reveal').click();await expect(page.locator('.ladder li')).toHaveCount(4);await expect(page.locator('.ladder li.mine')).toContainText('Kamu');
   await expect(page.locator('.moves li')).toHaveCount(await page.locator('.region.taken').count());await fits('skor');await page.screenshot({path:info.outputPath('skor.png')});
   expect(errors).toEqual([]);
 });
@@ -381,7 +389,7 @@ test('negosiasi menjelaskan langkah, akibat, dan kesepakatan, lalu peta menandai
     await page.locator('[data-kind="pakta"]').click();await expect(effect).toContainText('dikhianati');await fits();
     await page.locator('#send-message').click();await expect(page.locator('.chat-log p:last-child')).toContainText(/setuju|menolak/);
   }
-  await expect(page.locator('.agreements li.pakta')).toHaveCount(1);await expect(page.locator('.deal-targets')).toContainText('Pakta Anda');await expect(page.locator('.proposal').filter({hasText:'Mari buat Pakta'})).toHaveCount(0);
+  await expect(page.locator('.agreements li.pakta')).toHaveCount(1);await expect(page.locator('.deal-targets')).toContainText('Paktamu');await expect(page.locator('.proposal').filter({hasText:'Mari buat Pakta'})).toHaveCount(0);
   await expect(page.locator('[data-kind="pakta"]')).toHaveAttribute('aria-pressed','false');await page.locator('[data-kind="pakta"]').click({force:true});await expect(page.locator('#toast')).toContainText('sudah terikat');
   for(const kind of ['janji','ajak','ancam']){await page.locator(`[data-kind="${kind}"]`).click();await expect(effect.locator('.place-name').first()).toBeVisible();await expect(page.locator('.region.selected')).toHaveCount(1);await fits();}
   await panel.evaluate(e=>{e.scrollTop=0;});await page.screenshot({path:info.outputPath('nego-atas.png')});

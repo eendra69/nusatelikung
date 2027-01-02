@@ -144,7 +144,7 @@ export class Board {
       const mark=marks[id]??{},counters=mark.counters??[],threat=outlook.threats[id]??0,raid=outlook.raids.includes(id);
       label.classList.toggle('mine',owner===outlook.mine); label.classList.toggle('foreign',owner==='indonesia'); label.classList.toggle('taken',outlook.taken.includes(id)); label.classList.toggle('contested',counters.length>1);
       const name=owner==='indonesia'?'Indonesia':FACTION_META[owner].name;const t=MAP[id];
-      label.style.setProperty('--owner',COLORS[owner]); label.setAttribute('aria-label',`${id+1}. ${t.name}, ${name}, ${t.sector}, ${t.resource}${t.port?', pelabuhan':''}${legal.includes(id)?', penempatan sah':''}${raid?', bisa diserang Indonesia':''}${threat?`, terjangkau ${threat} pemain lain`:''}${counters.map(c=>`, ${c.say}`).join('')}`);
+      label.style.setProperty('--owner',COLORS[owner]); label.setAttribute('aria-label',`${id+1}. ${t.name}, ${name}, ${t.sector}, ${t.resource}${t.port?', pelabuhan':''}${legal.includes(id)?', token boleh dipasang di sini':''}${raid?', bisa diserang Indonesia':''}${threat?`, bisa diserang ${threat} pemain lain`:''}${counters.map(c=>`, ${c.say}`).join('')}`);
       // Rewritten only on change, so the icons do not flicker on every update.
       const write=(cls:string,html:string)=>{const e=label.querySelector<HTMLElement>(cls)!;if(e.dataset.html!==html){e.dataset.html=html;e.innerHTML=html;}};
       const row=counters.map(c=>`<i class="counter" style="--owner:${COLORS[c.owner]}"><span class="sr">${c.say}</span><span aria-hidden="true">${c.text}</span></i>`).join('');

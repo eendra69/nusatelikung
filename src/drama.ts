@@ -22,6 +22,12 @@ export function quip(battle: Battle, seed: number): string {
 export function betrayals(pacts: Pact[]): { traitor: Faction; victim: Faction }[] {
   return pacts.flatMap(p => p.choiceA === p.choiceB ? [] : p.choiceA === 'khianat' ? [{ traitor: p.a, victim: p.b }] : [{ traitor: p.b, victim: p.a }]);
 }
+/** The duel needle after some milliseconds: 0 is far left, 1 far right, .5 straight up. The tutorial swings the same one. */
+export const DUEL_SECONDS = 5;
+export const duelSwing = (ms: number) => (1 - Math.cos(ms / 370)) / 2;
+export const duelAngle = (position: number) => (position - .5) * 300;
+/** How far off a press is: 0 is perfect, 1 is as far as it gets. */
+export const duelMiss = (position: number) => Math.abs(position - .5) * 2;
 export interface Award { icon: string; title: string; faction: Faction; detail: string }
 /** One award per category, only for a clear leader, so the table never hands out empty titles. */
 export function awards(state: GameState): Award[] {
@@ -31,9 +37,9 @@ export function awards(state: GameState): Award[] {
   };
   const result: Award[] = [], add = (icon: string, title: string, hit: { f: Faction; n: number } | null, unit: string) => { if (hit) result.push({ icon, title, faction: hit.f, detail: `${hit.n} ${unit}` }); };
   const stabs = state.history.flatMap(h => betrayals(h.pacts)), battles = state.history.flatMap(h => h.battles);
-  add('🗡️', 'Raja Telikung', top(f => stabs.filter(s => s.traitor === f).length), 'kali berkhianat');
+  add('🗡️', 'Raja Telikung', top(f => stabs.filter(s => s.traitor === f).length), 'kali menusuk dari belakang');
   add('🎈', 'Tukang Gertak', top(f => state.players.find(p => p.id === f)!.bluffPoints), 'poin Gertak');
-  add('🚩', 'Penakluk', top(f => battles.filter(b => b.winner === f && b.previousOwner !== f).length), 'wilayah direbut');
-  add('🏰', 'Tembok Baja', top(f => battles.filter(b => b.winner === f && b.previousOwner === f && FACTIONS.some(o => o !== f && (b.orders[o] ?? 0) > 0)).length), 'serangan ditahan');
+  add('🚩', 'Penakluk', top(f => battles.filter(b => b.winner === f && b.previousOwner !== f).length), 'wilayah berhasil direbut');
+  add('🏰', 'Tembok Baja', top(f => battles.filter(b => b.winner === f && b.previousOwner === f && FACTIONS.some(o => o !== f && (b.orders[o] ?? 0) > 0)).length), 'serangan berhasil ditahan');
   return result;
 }

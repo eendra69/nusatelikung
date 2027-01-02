@@ -28,7 +28,7 @@ describe('latihan', () => {
 });
 
 describe('penjelasan sebelum praktik', () => {
-  const art: LessonArt = { token: t => `[${t}]`, emblem: o => o, symbol: o => o, name: o => o, label: w => w }, html = PAGES.map(p => p.html(art));
+  const art: LessonArt = { token: t => `[${t}]`, emblem: o => o, symbol: o => o, name: o => o, label: w => w, dial: '' }, html = PAGES.map(p => p.html(art));
   it('membahas keempat bab secara berurutan', () => {
     expect([...new Set(PAGES.map(p => p.chapter))]).toEqual(CHAPTERS.map((_, i) => i));
     expect(PAGES.map(p => p.chapter)).toEqual(PAGES.map(p => p.chapter).sort());

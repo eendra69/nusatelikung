@@ -163,15 +163,15 @@ export function resolveBattle(state:GameState,territory:number,orders:Partial<Re
   }
   const max=Math.max(...Object.values(totals));
   const tied=OWNERS.filter(o=>totals[o]===max);
-  const result:Battle={territory,previousOwner,winner:previousOwner,totals,orders:{...orders},tied,reason:'Seri: pemilik lama bertahan.'};
-  if(tied.length===1){result.winner=tied[0];result.reason=result.winner===previousOwner?'Pertahanan tertinggi.':'Total tertinggi merebut wilayah.';}
+  const result:Battle={territory,previousOwner,winner:previousOwner,totals,orders:{...orders},tied,reason:'Seri, jadi pemilik lama bertahan.'};
+  if(tied.length===1){result.winner=tied[0];result.reason=result.winner===previousOwner?'Pertahanannya paling kuat.':'Totalnya paling tinggi.';}
   else if(previousOwner==='indonesia'&&tied.includes('indonesia')){
-    if(tied.length===2&&tied.includes('china')){result.winner='china';result.reason=`Kemampuan ${FACTION_META.china.name} memenangkan seri melawan Indonesia.`;}
-    else result.reason='Indonesia mempertahankan seri.';
+    if(tied.length===2&&tied.includes('china')){result.winner='china';result.reason=`Seri lawan Indonesia dimenangkan ${FACTION_META.china.name}.`;}
+    else result.reason='Seri, jadi Indonesia bertahan.';
   }else if(tied.length===2&&!tied.includes('indonesia')){
     const [a,b]=tied as Faction[];const winner=duel?duel(a,b,territory,previousOwner):rng.pick([a,b]);
     if(winner!==a&&winner!==b)throw new Error('Pemenang duel tidak sah.');
-    result.winner=winner;result.duel={a,b,winner};result.reason='Duel dua pemain menentukan pemilik.';
+    result.winner=winner;result.duel={a,b,winner};result.reason='Seri, lalu ditentukan lewat duel.';
   }
   return result;
 }
@@ -205,7 +205,7 @@ export function resolveRound(input:GameState,plans:Plans,pacts:Pact[]=[],duel?:D
     const bluff=plans[faction].find(o=>o.token===0)!;
     const points=FACTIONS.filter(f=>f!==faction&&plans[f].some(o=>o.territory===bluff.territory&&o.token===3)).length;
     state.players.find(p=>p.id===faction)!.bluffPoints+=points;
-    if(points)messages.push(`${FACTION_META[faction].name} mendapat ${points} poin Gertak.`);
+    if(points)messages.push(`${FACTION_META[faction].name} dapat ${points} poin dari Gertak.`);
   }
   for(const battle of battles)if(battle.winner!==battle.previousOwner){state.lands[battle.territory].owner=battle.winner;state.lands[battle.territory].capturedRound=input.round;}
   if(input.president==='nasionalis'&&input.strongest&&BALANCE_RULES.nationalistRounds.includes(input.round)){
@@ -222,7 +222,7 @@ export function resolveRound(input:GameState,plans:Plans,pacts:Pact[]=[],duel?:D
     if(!receiver||!FACTIONS.includes(promise.from))continue;
     const broken=plans[promise.from].some(o=>o.territory===promise.territory&&o.token>0);
     receiver.trust[promise.from]=Math.max(-6,Math.min(3,receiver.trust[promise.from]+(broken?-2:1)));
-    if(broken)messages.push(`${FACTION_META[promise.from].name} melanggar janji tidak menyerang ${TERRITORIES[promise.territory]?.name??promise.territory}; kepercayaan ${FACTION_META[promise.to].name} berkurang.`);
+    if(broken)messages.push(`${FACTION_META[promise.from].name} melanggar janji tidak menyerang ${TERRITORIES[promise.territory]?.name??promise.territory}. ${FACTION_META[promise.to].name} jadi kurang percaya.`);
   }
   battles.sort((a,b)=>Object.keys(a.orders).length-Object.keys(b.orders).length||Math.max(...Object.values(a.totals))-Math.max(...Object.values(b.totals))||a.territory-b.territory);
   const result:RoundResult={round:input.round,battles,pacts:clone(pacts),messages,scores:scoreGame(state),indonesiaCount:indonesiaCount(state)};

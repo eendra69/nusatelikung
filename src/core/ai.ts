@@ -118,11 +118,11 @@ export function aiReply(observation:Observation,from:Faction,kind:string,territo
   const {faction,state}=observation,rng=new RNG(seed),trust=state.players.find(p=>p.id===faction)!.trust[from];
   const accepted=rng.next()<acceptChance(trust);
   const place=TERRITORIES[territory]?.short??'wilayah itu';
-  if(trust<0&& !accepted)return {accepted,text:`${FACTION_META[faction].name}: Kami ingat pengkhianatan kalian. Tawaran ditolak.`};
-  if(kind==='pakta')return {accepted,text:`${FACTION_META[faction].name}: ${accepted?'Pakta diterima. Kita tentukan pilihan diam-diam.':'Kami belum siap berpakta.'}`};
-  if(kind==='ancam')return {accepted,text:`${FACTION_META[faction].name}: ${accepted?`Ancaman terhadap ${place} kami dengar.`:`Silakan coba merebut ${place}.`}`};
-  if(kind==='ajak')return {accepted,text:`${FACTION_META[faction].name}: ${accepted?`Baik, ${place} masuk pertimbangan kami. Janji tidak mengikat.`:'Kami punya rencana sendiri.'}`};
-  return {accepted,text:`${FACTION_META[faction].name}: ${accepted?`Kami juga berjanji tidak menyerang ${place}.`:'Kata-kata saja belum cukup.'}`};
+  if(trust<0&& !accepted)return {accepted,text:`${FACTION_META[faction].name}: Kami belum lupa pengkhianatan kalian. Tidak, terima kasih.`};
+  if(kind==='pakta')return {accepted,text:`${FACTION_META[faction].name}: ${accepted?'Oke, kita berpakta. Semoga kamu setia.':'Nanti dulu. Kami belum yakin.'}`};
+  if(kind==='ancam')return {accepted,text:`${FACTION_META[faction].name}: ${accepted?`Oke, kami dengar. ${place} akan kami jaga.`:`Coba saja rebut ${place} kalau berani.`}`};
+  if(kind==='ajak')return {accepted,text:`${FACTION_META[faction].name}: ${accepted?`Boleh juga. Kami lirik ${place}, tapi tidak janji.`:'Kami punya rencana sendiri.'}`};
+  return {accepted,text:`${FACTION_META[faction].name}: ${accepted?state.lands[territory]?.owner===faction?'Sepakat. Kami pegang kata-katamu.':`Sepakat. Kami juga janji tidak menyerang ${place}.`:'Ah, janji doang. Kami tidak percaya.'}`};
 }
 
 /**
