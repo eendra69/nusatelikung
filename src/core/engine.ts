@@ -103,6 +103,12 @@ export function defenseBonus(state:GameState,territory:number):number {
   const home=land.owner===TERRITORIES[territory].initialOwner;
   return home&&land.owner==='aus'?2:home&&land.owner==='rusia'?0:1;
 }
+/** The owner with most regions in a sector, Indonesia included; null when shared. */
+export function sectorLeader(state:GameState,sector:string):Owner|null {
+  const counts=OWNERS.map(owner=>({owner,count:state.lands.filter(l=>l.owner===owner&&TERRITORIES[l.id].sector===sector).length}));
+  const max=Math.max(...counts.map(c=>c.count)),leaders=counts.filter(c=>c.count===max);
+  return max>0&&leaders.length===1?leaders[0].owner:null;
+}
 export function scoreGame(state:GameState):Score[] {
   const sectors=[...new Set(TERRITORIES.map(t=>t.sector))];
   const fund=resourceHolders(state).Dana;
@@ -110,12 +116,7 @@ export function scoreGame(state:GameState):Score[] {
     const fundPoints=faction===fund?RESOURCE_RULES.fundPoints:0;
     const player=state.players.find(p=>p.id===faction)!;
     const territories=state.lands.filter(t=>t.owner===faction).length;
-    let sectorPoints=0;
-    for(const sector of sectors){
-      const counts=OWNERS.map(owner=>({owner,count:state.lands.filter(l=>l.owner===owner&&TERRITORIES[l.id].sector===sector).length}));
-      const max=Math.max(...counts.map(c=>c.count)), leaders=counts.filter(c=>c.count===max);
-      if(max>0&&leaders.length===1&&leaders[0].owner===faction)sectorPoints+=2;
-    }
+    const sectorPoints=2*sectors.filter(sector=>sectorLeader(state,sector)===faction).length;
     const lastNightPoints=state.lands.filter(t=>t.owner===faction&&t.capturedRound===6).length;
     return {faction,total:territories+sectorPoints+fundPoints+player.bluffPoints+player.pactPoints+lastNightPoints,territories,sectorPoints,fundPoints,bluffPoints:player.bluffPoints,pactPoints:player.pactPoints,lastNightPoints};
   });

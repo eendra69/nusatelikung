@@ -30,28 +30,29 @@ export const PAGES: Page[] = [
     chapter: 0, title: 'Apa tujuan permainan?', targets: ['.id-warning'],
     html: a => `<p>Ada empat pemain. Anda memimpin <b>${a.name('as')}</b>.</p>${rows(
       row(a.emblem('indonesia'), `<b>Tujuan bersama.</b> Dalam 6 ronde, turunkan Indonesia dari ${START} wilayah menjadi <b>${LIMIT} atau kurang</b>. Jika gagal, semua pemain kalah.`),
-      row(a.emblem('as'), '<b>Tujuan Anda.</b> Jika tujuan bersama tercapai, pemain dengan <b>poin tertinggi</b> menang.'))}<p class="lesson-note">Pemain lain adalah sekutu sekaligus saingan. Sisa wilayah Indonesia selalu terlihat di atas papan.</p>`,
+      row(a.emblem('as'), '<b>Tujuan Anda.</b> Jika tujuan bersama tercapai, pemain dengan <b>poin tertinggi</b> menang.'))}<p class="lesson-note">Pemain lain adalah sekutu sekaligus saingan. Kotak merah di kanan atas adalah wilayah yang masih harus direbut.</p>`,
   },
   {
     chapter: 0, title: 'Dari mana poin didapat?', targets: ['#scoreboard'],
-    html: () => `<ul class="lesson-points">${points('Setiap wilayah yang Anda kuasai', '+1')}${points('Wilayah terbanyak di satu sektor, tanpa seri', '+2')}${points('Unggul label Dana', `+${RESOURCE_RULES.fundPoints}`)}${points('Gertak Anda memancing token 3 pemain lain', '+1')}${points('Pakta dengan pemain lain', '−1 sampai +2')}${points('Wilayah yang Anda rebut di ronde 6', '+1 lagi')}</ul><p class="lesson-note">Poin semua pemain ada di bawah papan. Poin wilayah, sektor, dan Dana hilang jika wilayahnya direbut.</p>`,
+    html: () => `<ul class="lesson-points">${points('Setiap wilayah yang Anda kuasai', '+1')}${points('Wilayah terbanyak di satu sektor, tanpa seri', '+2')}${points('Unggul label Dana', `+${RESOURCE_RULES.fundPoints}`)}${points('Gertak Anda memancing token 3 pemain lain', '+1')}${points('Pakta dengan pemain lain', '−1 sampai +2')}${points('Wilayah yang Anda rebut di ronde 6', '+1 lagi')}</ul><p class="lesson-note">Papan skor di bawah menunjukkan poin dan peringkat, yaitu angka kecil di lambang. Poin wilayah, sektor, dan Dana hilang jika wilayahnya direbut.</p>`,
   },
   {
     chapter: 1, title: 'Siapa menguasai apa?', targets: regions([HOME.id]),
-    html: a => `<p>Peta terbagi menjadi ${TERRITORIES.length} wilayah. Setiap kartu kecil di peta mewakili satu wilayah, dan simbolnya menunjukkan pemiliknya:</p><ul class="lesson-owners">${(['as', 'china', 'rusia', 'aus', 'indonesia'] as Owner[]).map(o => `<li>${a.emblem(o)}<b>${a.symbol(o)}</b> ${a.name(o)}</li>`).join('')}</ul><p class="lesson-note">Yang ditandai biru adalah wilayah awal Anda, ${HOME.name}. Tiap pemain mulai dengan satu wilayah.</p><p class="small-only">Di layar kecil, nama wilayah diganti nomor.</p>`,
+    html: a => `<p>Peta terbagi menjadi ${TERRITORIES.length} wilayah. Setiap kartu kecil di peta mewakili satu wilayah, dan lambang di pojoknya menunjukkan pemiliknya:</p><ul class="lesson-owners">${(['as', 'china', 'rusia', 'aus', 'indonesia'] as Owner[]).map(o => `<li>${a.emblem(o)}<b>${a.symbol(o)}</b> ${a.name(o)}</li>`).join('')}</ul><p class="lesson-note">Yang ditandai biru adalah wilayah awal Anda, ${HOME.name}. Tiap pemain mulai dengan satu wilayah.</p><p class="small-only">Di layar kecil, nama wilayah diganti nomor.</p>`,
   },
   {
     chapter: 1, title: 'Arti tanda di kartu wilayah', targets: regions([10]),
-    html: a => `<div class="lesson-plate"><b>Sulsel</b><span>${a.symbol('indonesia')} ${a.label('Logistik')} Logistik</span><i>${a.label('Pelabuhan')}</i></div><p>Simbol pemilik, lalu <b>label</b>. Kuasai minimal ${RESOURCE_RULES.minimum} label yang sama, lebih banyak dari pemain lain, untuk mendapat keunggulannya:</p>${rows(
+    html: a => `<div class="lesson-plate"><i class="coin">${a.emblem('indonesia')}</i><b>Sulsel</b><span>${a.label('Logistik')} Logistik</span><i>${a.label('Pelabuhan')}</i></div><p>Lambang pemilik ada di pojok, dan di bawah nama ada <b>label</b>. Kuasai minimal ${RESOURCE_RULES.minimum} label yang sama, lebih banyak dari pemain lain, untuk mendapat keunggulannya:</p>${rows(
       row(a.label('Logistik'), '<b>Logistik:</b> satu token boleh dipasang sejauh 2 wilayah.'),
       row(a.label('Intel'), '<b>Intel:</b> mengintip satu token Indonesia.'),
       row(a.label('Dana'), `<b>Dana:</b> +${RESOURCE_RULES.fundPoints} poin.`),
       row(a.label('Pelabuhan'), '<b>Jangkar:</b> penanda pelabuhan, tanpa efek.'),
+      row('<i class="lesson-threat">⚔\uFE0E2</i>', '<b>Pedang:</b> dua pemain dapat menjangkau wilayah Anda.'),
       row('<i class="lesson-glow"></i>', '<b>Bingkai kuning:</b> token boleh dipasang di sini.'))}`,
   },
   {
-    chapter: 1, title: 'Tiga sektor', targets: regions(TERRITORIES.filter(t => t.sector === 'Tengah').map(t => t.id)),
-    html: () => `<p>Wilayah dikelompokkan menjadi tiga sektor, masing-masing 6 wilayah:</p><ul class="lesson-points">${(['Barat', 'Tengah', 'Timur'] as const).map(s => points(`<b>${s}</b><small>${TERRITORIES.filter(t => t.sector === s).map(t => t.short).join(', ')}</small>`, '+2')).join('')}</ul><p class="lesson-note">Sektor Tengah sedang ditandai. Bonus +2 diberikan kepada pemain yang wilayahnya paling banyak di sektor itu. Indonesia ikut dihitung.</p>`,
+    chapter: 1, title: 'Tiga sektor', targets: [...regions(TERRITORIES.filter(t => t.sector === 'Tengah').map(t => t.id)), '#sectors'],
+    html: () => `<p>Wilayah dikelompokkan menjadi tiga sektor, masing-masing 6 wilayah:</p><ul class="lesson-points">${(['Barat', 'Tengah', 'Timur'] as const).map(s => points(`<b>${s}</b><small>${TERRITORIES.filter(t => t.sector === s).map(t => t.short).join(', ')}</small>`, '+2')).join('')}</ul><p class="lesson-note">Sektor Tengah sedang ditandai. Pemain dengan wilayah terbanyak di satu sektor mendapat +2, dan Indonesia ikut dihitung. Baris di bawah peta menunjukkan siapa yang unggul.</p>`,
   },
   {
     chapter: 2, title: 'Empat token Anda', targets: [],

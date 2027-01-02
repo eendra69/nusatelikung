@@ -352,3 +352,18 @@ test('keunggulan label tampil di papan skor dan panel, Intel dan Logistik berfun
   await page.locator('#rules-button').click();await expect(page.locator('.help-sheet')).toContainText('Keunggulan label');
   expect(errors).toEqual([]);
 });
+
+test('indikator status: peringkat, sektor, target, dan wilayah sendiri terbaca di setiap tahap',async({page},info)=>{
+  const errors=collectErrors(page);await page.goto('/?qa=1');await page.locator('[name="reduced"]').check();await page.locator('[name="auto"]').check();await page.locator('[name="timer"]').uncheck();await page.locator('.start-button').click();
+  await expect(page.locator('.sector')).toHaveCount(3);await expect(page.locator('.sector-cells i')).toHaveCount(18);await expect(page.locator('.id-warning .take')).toHaveCount(10);
+  const fits=async(what:string)=>{const m=await page.evaluate(()=>{const p=document.querySelector('#control-panel')!,s=document.querySelector('#sectors')!.getBoundingClientRect();return{panel:p.scrollWidth-p.clientWidth,bar:document.documentElement.scrollWidth-innerWidth,cards:[...document.querySelectorAll('.faction-score')].map(e=>e.scrollWidth-e.clientWidth),hidden:[...document.querySelectorAll('.region')].filter(e=>e.getBoundingClientRect().bottom>s.top+6).length};});
+    expect(m.panel,what).toBeLessThanOrEqual(0);expect(m.bar,what).toBeLessThanOrEqual(0);expect(m.hidden,`${what}: kartu tertutup baris sektor`).toBe(0);for(const c of m.cards)expect(c,what).toBeLessThanOrEqual(0);};
+  await fits('kabar');await page.locator('#advance').click();await expect(page.locator('.region.mine')).toHaveCount(1);await fits('nego');
+  await page.locator('#advance').click();await fits('token');await page.locator('#advance').click();
+  for(const e of await page.locator('.region.contested').all())expect(await e.locator('.region-detail .counter').count()).toBeGreaterThan(1);
+  await expect(page.locator('.moves.hot li')).toHaveCount(await page.locator('.region.contested').count());await fits('tukar');
+  await page.locator('#advance').click();await expect(page.locator('.side.wins').first()).toBeVisible();await fits('buka');await page.screenshot({path:info.outputPath('buka.png')});
+  await page.locator('#skip-reveal').click();await expect(page.locator('.ladder li')).toHaveCount(4);await expect(page.locator('.ladder li.mine')).toContainText('Anda');
+  await expect(page.locator('.moves li')).toHaveCount(await page.locator('.region.taken').count());await fits('skor');await page.screenshot({path:info.outputPath('skor.png')});
+  expect(errors).toEqual([]);
+});
